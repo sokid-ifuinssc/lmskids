@@ -69,6 +69,7 @@ Route::middleware('auth')->group(function () {
 
         // Monitoring Ujian Realtime
         Route::get('monitoring', [Admin\MonitoringController::class, 'index'])->name('monitoring.index');
+        Route::post('monitoring/{ujian}/peserta/{peserta}/lanjutkan', [Admin\MonitoringController::class, 'lanjutkan'])->name('monitoring.lanjutkan');
 
         // Rekap / Legger
         Route::get('rekap', [Admin\RekapController::class, 'index'])->name('rekap');
@@ -88,3 +89,4 @@ Route::middleware('auth')->group(function () {
         Route::get('hasil', [Mahasiswa\HasilController::class, 'index'])->name('hasil');
     });
 });
+

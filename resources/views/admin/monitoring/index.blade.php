@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Monitoring Ujian')
 @section('page-title')
@@ -419,6 +419,7 @@
                                 <th style="width: 170px;">WAKTU AKTIVITAS</th>
                                 <th style="width: 100px; text-align: center;">NILAI AKHIR</th>
                                 <th style="width: 90px; text-align: center;">PELANGGARAN</th>
+                                <th class="no-screenshot" style="width: 150px; text-align: center;">AKSI</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -494,10 +495,25 @@
                                             <span style="color: #94a3b8; font-size: 0.85rem;">0</span>
                                         @endif
                                     </td>
+                                    <td class="no-screenshot" style="text-align: center;">
+                                        @if($p)
+                                            @php
+                                                $sisaAsli = ($p->batas_at && $p->selesai_at) ? (int) ceil(max(0, $p->selesai_at->diffInSeconds($p->batas_at, false)) / 60) : 0;
+                                                $menitDefault = max(10, min(300, $sisaAsli));
+                                            @endphp
+                                            <button type="button" class="btn btn-sm btn-outline" style="color: #0369a1; border-color: #7dd3fc; background: #f0f9ff;"
+                                                onclick="bukaLanjutkan('{{ route('admin.monitoring.lanjutkan', [$selectedUjian, $p]) }}', @js($m->name), {{ $menitDefault }}, '{{ $p->status }}')"
+                                                title="Izinkan mahasiswa melanjutkan ujian (gangguan teknis). Jawaban tetap tersimpan.">
+                                                <i class="ri-play-circle-line"></i> {{ $p->status === 'selesai' ? 'Izinkan Lanjut' : 'Beri Waktu' }}
+                                            </button>
+                                        @else
+                                            <span class="text-muted text-xs">-</span>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="empty">Tidak ada mahasiswa yang ditemukan untuk kelas ini.</td>
+                                    <td colspan="9" class="empty">Tidak ada mahasiswa yang ditemukan untuk kelas ini.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -506,6 +522,24 @@
             </div>
         </div>
     @endif
+
+    <!-- Modal Izinkan Lanjut Ujian -->
+    <div id="modalLanjutkan" class="no-screenshot" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:10000; align-items:center; justify-content:center;">
+        <form id="formLanjutkan" method="POST" style="background:#fff; border-radius:14px; padding:1.5rem; width:min(420px, 92vw); box-shadow:0 20px 50px rgba(0,0,0,.3);">
+            @csrf
+            <h3 style="margin:0 0 .5rem; font-size:1.1rem; color:#0f172a;"><i class="ri-play-circle-line" style="color:#0284c7;"></i> Izinkan Melanjutkan Ujian</h3>
+            <p style="font-size:.85rem; color:#475569; margin:0 0 .75rem;">
+                Mahasiswa: <strong id="lanjutNama"></strong><br>
+                Jawaban yang sudah tersimpan <strong>tidak dihapus</strong>. Status kembali menjadi "Sedang Mengerjakan", jumlah pelanggaran direset, dan nilai dihitung ulang saat mahasiswa menyelesaikan ujian.
+            </p>
+            <label class="form-label" style="font-size:.8rem;">Sisa waktu yang diberikan (menit)</label>
+            <input type="number" name="menit" id="lanjutMenit" class="form-control" min="1" max="300" required>
+            <div style="display:flex; justify-content:flex-end; gap:.5rem; margin-top:1rem;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="tutupLanjutkan()">Batal</button>
+                <button type="submit" class="btn btn-sm btn-primary"><i class="ri-check-line"></i> Izinkan Lanjut</button>
+            </div>
+        </form>
+    </div>
 
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -551,6 +585,19 @@
             });
         }
     });
+
+    // Modal izinkan lanjut ujian
+    function bukaLanjutkan(url, nama, menit, status) {
+        document.getElementById('formLanjutkan').action = url;
+        document.getElementById('lanjutNama').textContent = nama;
+        document.getElementById('lanjutMenit').value = menit;
+        document.getElementById('modalLanjutkan').style.display = 'flex';
+        // hentikan auto-refresh agar modal tidak tertutup
+        if (typeof refreshTimer !== 'undefined' && refreshTimer) { toggleAutoRefresh(); }
+    }
+    function tutupLanjutkan() {
+        document.getElementById('modalLanjutkan').style.display = 'none';
+    }
 
     // 2. Filter Tabel Mahasiswa
     function filterTableStatus(status, btn) {

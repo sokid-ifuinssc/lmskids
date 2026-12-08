@@ -123,4 +123,31 @@ class MonitoringController extends Controller
             'listSelesai'
         ));
     }
-}
+
+    /**
+     * Izinkan peserta melanjutkan ujian (gangguan teknis).
+     * Jawaban yang sudah tersimpan dipertahankan; hanya baris peserta ini yang berubah.
+     */
+    public function lanjutkan(Request $request, Ujian $ujian, UjianPeserta $peserta)
+    {
+        abort_unless($peserta->ujian_id === $ujian->id, 404);
+
+        $data = $request->validate([
+            'menit' => 'required|integer|min:1|max:300',
+        ]);
+
+        $catatan = trim(($peserta->catatan ? $peserta->catatan . ' | ' : '')
+            . 'Dilanjutkan admin ' . now()->format('d/m H:i') . ' (+' . $data['menit'] . ' mnt)');
+
+        $peserta->update([
+            'status' => 'berlangsung',
+            'selesai_at' => null,
+            'nilai' => null,
+            'pelanggaran' => 0,
+            'batas_at' => now()->addMinutes((int) $data['menit']),
+            'catatan' => $catatan,
+        ]);
+
+        return back()->with('success', 'Peserta diizinkan melanjutkan ujian dengan sisa waktu ' . $data['menit'] . ' menit. Jawaban sebelumnya tetap tersimpan.');
+    }}
+
