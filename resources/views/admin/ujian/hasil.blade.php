@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Hasil Ujian: ' . $ujian->judul)
 @section('page-title')
@@ -126,6 +126,8 @@
                                     <span class="badge badge-amber">Belum Ikut</span>
                                 @elseif($p->isSelesai())
                                     <span class="badge badge-green"><i class="ri-check-line"></i> Selesai</span>
+                                @elseif($p->isMenunggu())
+                                    <span class="badge badge-blue"><i class="ri-pause-circle-line"></i> Siap Lanjut</span>
                                 @else
                                     <span class="badge badge-blue"><i class="ri-loader-4-line"></i> Berlangsung</span>
                                 @endif

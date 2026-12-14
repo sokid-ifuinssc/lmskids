@@ -36,6 +36,7 @@
     }
     .stat-badge.selesai { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
     .stat-badge.sedang { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+    .stat-badge.menunggu { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
     .stat-badge.belum { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
 
     .chart-container {
@@ -266,6 +267,12 @@
                                 <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #f59e0b;"></span>
                                 Sedang: {{ $stats['sedang'] }} ({{ $stats['persen_sedang'] }}%)
                             </div>
+                            @if($stats['menunggu'] > 0)
+                                <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; font-weight: 600; color: #0369a1;">
+                                    <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #0284c7;"></span>
+                                    Siap Lanjut: {{ $stats['menunggu'] }} ({{ $stats['persen_menunggu'] }}%)
+                                </div>
+                            @endif
                             <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; font-weight: 600; color: #b91c1c;">
                                 <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ef4444;"></span>
                                 Belum: {{ $stats['belum'] }} ({{ $stats['persen_belum'] }}%)
@@ -334,12 +341,13 @@
                         <!-- Progress Bar Visual Linier -->
                         <div style="margin-top: 1.25rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.4rem;">
-                                <span style="color: #475569;">Progress Partisipasi Keseluruhan (Selesai + Sedang)</span>
-                                <span style="color: #5f1223; font-weight: 800;">{{ $stats['persen_partisipasi'] }}% ({{ $stats['selesai'] + $stats['sedang'] }} / {{ $stats['total'] }} Mahasiswa)</span>
+                                <span style="color: #475569;">Progress Partisipasi Keseluruhan (Selesai + Sedang + Siap Lanjut)</span>
+                                <span style="color: #5f1223; font-weight: 800;">{{ $stats['persen_partisipasi'] }}% ({{ $stats['selesai'] + $stats['sedang'] + $stats['menunggu'] }} / {{ $stats['total'] }} Mahasiswa)</span>
                             </div>
                             <div style="height: 12px; background: #e2e8f0; border-radius: 9999px; overflow: hidden; display: flex;">
                                 <div style="width: {{ $stats['persen_selesai'] }}%; background: #10b981;" title="Selesai: {{ $stats['selesai'] }} ({{ $stats['persen_selesai'] }}%)"></div>
                                 <div style="width: {{ $stats['persen_sedang'] }}%; background: #f59e0b;" title="Sedang: {{ $stats['sedang'] }} ({{ $stats['persen_sedang'] }}%)"></div>
+                                <div style="width: {{ $stats['persen_menunggu'] }}%; background: #0284c7;" title="Siap Lanjut: {{ $stats['menunggu'] }} ({{ $stats['persen_menunggu'] }}%)"></div>
                                 <div style="width: {{ $stats['persen_belum'] }}%; background: #ef4444;" title="Belum: {{ $stats['belum'] }} ({{ $stats['persen_belum'] }}%)"></div>
                             </div>
                         </div>
@@ -394,6 +402,9 @@
                         <button type="button" class="tab-btn" onclick="filterTableStatus('sedang', this)">
                             ⏳ Sedang Mengerjakan ({{ $stats['sedang'] }})
                         </button>
+                        <button type="button" class="tab-btn" onclick="filterTableStatus('menunggu', this)">
+                            ⏸️ Siap Lanjut ({{ $stats['menunggu'] }})
+                        </button>
                         <button type="button" class="tab-btn" onclick="filterTableStatus('selesai', this)">
                             ✅ Selesai ({{ $stats['selesai'] }})
                         </button>
@@ -426,7 +437,12 @@
                             @forelse($mahasiswa as $idx => $m)
                                 @php
                                     $p = $pesertaMap->get($m->id);
-                                    $statusKey = $p ? $p->status : 'belum';
+                                    $statusKey = match($p?->status) {
+                                        'selesai' => 'selesai',
+                                        'berlangsung' => 'sedang',
+                                        'menunggu' => 'menunggu',
+                                        default => 'belum',
+                                    };
                                 @endphp
                                 <tr class="row-peserta" data-status="{{ $statusKey }}" data-search="{{ strtolower($m->username . ' ' . $m->name) }}">
                                     <td style="text-align: center;" class="row-number">{{ $idx + 1 }}</td>
@@ -450,6 +466,10 @@
                                             <span class="stat-badge sedang">
                                                 <i class="ri-loader-4-line"></i> Sedang Mengerjakan
                                             </span>
+                                        @elseif($p->status === 'menunggu')
+                                            <span class="stat-badge menunggu">
+                                                <i class="ri-pause-circle-line"></i> Siap Lanjut
+                                            </span>
                                         @elseif($p->status === 'selesai')
                                             <span class="stat-badge selesai">
                                                 <i class="ri-checkbox-circle-line"></i> Selesai
@@ -465,6 +485,13 @@
                                             </div>
                                             <div class="text-xs" style="color: #b45309; font-weight: 600;">
                                                 Sisa: {{ gmdate('H:i:s', $p->sisaDetik()) }}
+                                            </div>
+                                        @elseif($p->status === 'menunggu')
+                                            <div style="font-size: 0.8rem; color: #0369a1; font-weight: 700;">
+                                                Waktu beku: {{ gmdate('H:i:s', $p->sisaDetik()) }}
+                                            </div>
+                                            <div class="text-xs text-muted">
+                                                {{ $p->isUlangDariAwal() ? 'Ulang dari awal • menunggu login' : 'Menunggu mahasiswa login' }}
                                             </div>
                                         @elseif($p->status === 'selesai')
                                             <div style="font-size: 0.8rem; color: #1e293b;">
@@ -482,6 +509,8 @@
                                             </strong>
                                         @elseif($p && $p->status === 'berlangsung')
                                             <span class="text-xs" style="color: #f59e0b; font-weight: 600;">Sedang ujian</span>
+                                        @elseif($p && $p->status === 'menunggu')
+                                            <span class="text-xs" style="color: #0284c7; font-weight: 600;">Siap lanjut</span>
                                         @else
                                             <span class="text-muted text-xs">-</span>
                                         @endif
@@ -497,14 +526,10 @@
                                     </td>
                                     <td class="no-screenshot" style="text-align: center;">
                                         @if($p)
-                                            @php
-                                                $sisaAsli = ($p->batas_at && $p->selesai_at) ? (int) ceil(max(0, $p->selesai_at->diffInSeconds($p->batas_at, false)) / 60) : 0;
-                                                $menitDefault = max(10, min(300, $sisaAsli));
-                                            @endphp
                                             <button type="button" class="btn btn-sm btn-outline" style="color: #0369a1; border-color: #7dd3fc; background: #f0f9ff;"
-                                                onclick="bukaLanjutkan('{{ route('admin.monitoring.lanjutkan', [$selectedUjian, $p]) }}', @js($m->name), {{ $menitDefault }}, '{{ $p->status }}')"
-                                                title="Izinkan mahasiswa melanjutkan ujian (gangguan teknis). Jawaban tetap tersimpan.">
-                                                <i class="ri-play-circle-line"></i> {{ $p->status === 'selesai' ? 'Izinkan Lanjut' : 'Beri Waktu' }}
+                                                onclick="bukaResetSesi('{{ route('admin.monitoring.lanjutkan', [$selectedUjian, $p]) }}', @js($m->name), '{{ $p->status }}', {{ $p->sisaDetikSaatTerhenti() }}, {{ (int) $selectedUjian->durasi }})"
+                                                title="Reset sesi agar mahasiswa dapat melanjutkan kapanpun atau tambah waktu.">
+                                                <i class="ri-restart-line"></i> {{ $p->status === 'menunggu' ? 'Atur Ulang' : 'Reset / Waktu' }}
                                             </button>
                                         @else
                                             <span class="text-muted text-xs">-</span>
@@ -523,20 +548,57 @@
         </div>
     @endif
 
-    <!-- Modal Izinkan Lanjut Ujian -->
-    <div id="modalLanjutkan" class="no-screenshot" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:10000; align-items:center; justify-content:center;">
-        <form id="formLanjutkan" method="POST" style="background:#fff; border-radius:14px; padding:1.5rem; width:min(420px, 92vw); box-shadow:0 20px 50px rgba(0,0,0,.3);">
+    <!-- Modal Reset & Kelola Sesi Ujian -->
+    <div id="modalLanjutkan" class="no-screenshot" onclick="if(event.target === this) tutupLanjutkan()" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:10000; align-items:center; justify-content:center; padding:1rem;">
+        <form id="formLanjutkan" method="POST" style="background:#fff; border-radius:16px; padding:1.5rem; width:min(480px, 95vw); box-shadow:0 20px 50px rgba(0,0,0,.3); max-height:90vh; overflow-y:auto;">
             @csrf
-            <h3 style="margin:0 0 .5rem; font-size:1.1rem; color:#0f172a;"><i class="ri-play-circle-line" style="color:#0284c7;"></i> Izinkan Melanjutkan Ujian</h3>
-            <p style="font-size:.85rem; color:#475569; margin:0 0 .75rem;">
-                Mahasiswa: <strong id="lanjutNama"></strong><br>
-                Jawaban yang sudah tersimpan <strong>tidak dihapus</strong>. Status kembali menjadi "Sedang Mengerjakan", jumlah pelanggaran direset, dan nilai dihitung ulang saat mahasiswa menyelesaikan ujian.
-            </p>
-            <label class="form-label" style="font-size:.8rem;">Sisa waktu yang diberikan (menit)</label>
-            <input type="number" name="menit" id="lanjutMenit" class="form-control" min="1" max="300" required>
-            <div style="display:flex; justify-content:flex-end; gap:.5rem; margin-top:1rem;">
+            <h3 style="margin:0 0 .35rem; font-size:1.1rem; color:#0f172a; display:flex; align-items:center; gap:.45rem;">
+                <i class="ri-restart-line" style="color:#0284c7;"></i> Reset / Kelola Sesi Ujian
+            </h3>
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:.75rem 1rem; margin-bottom:.9rem; font-size:.84rem;">
+                <div style="color:#0f172a;">Mahasiswa: <strong id="lanjutNama"></strong></div>
+                <div style="color:#475569; margin-top:.2rem;" id="lanjutInfoSisa"></div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:.55rem; margin-bottom:.9rem;">
+                <label style="display:flex; gap:.6rem; align-items:flex-start; border:1px solid #cbd5e1; border-radius:10px; padding:.7rem .85rem; cursor:pointer; background:#f0f9ff;">
+                    <input type="radio" name="mode" value="lanjut" id="modeLanjut" checked onchange="perbaruiRingkasanModal()" style="margin-top:.2rem;">
+                    <div>
+                        <div style="font-weight:700; font-size:.86rem; color:#0c4a6e;">Reset &amp; Lanjutkan (Pertahankan Jawaban)</div>
+                        <div style="font-size:.76rem; color:#475569;">Sisa waktu dibekukan &amp; baru berjalan saat mahasiswa login dan klik lanjutkan.</div>
+                    </div>
+                </label>
+
+                <label style="display:flex; gap:.6rem; align-items:flex-start; border:1px solid #e2e8f0; border-radius:10px; padding:.7rem .85rem; cursor:pointer; background:#fff;">
+                    <input type="radio" name="mode" value="ulang" id="modeUlang" onchange="perbaruiRingkasanModal()" style="margin-top:.2rem;">
+                    <div>
+                        <div style="font-weight:700; font-size:.86rem; color:#991b1b;">Reset Mulai dari Awal (Toleransi)</div>
+                        <div style="font-size:.76rem; color:#475569;">Hapus jawaban lama, beri durasi penuh ujian, dan timer baru berjalan saat mahasiswa mulai.</div>
+                    </div>
+                </label>
+
+                <label id="opsiTambahLangsung" style="display:none; gap:.6rem; align-items:flex-start; border:1px solid #fde68a; border-radius:10px; padding:.7rem .85rem; cursor:pointer; background:#fefce8;">
+                    <input type="radio" name="mode" value="tambah_waktu" id="modeTambahWaktu" onchange="perbaruiRingkasanModal()" style="margin-top:.2rem;">
+                    <div>
+                        <div style="font-weight:700; font-size:.86rem; color:#854d0e;">Tambah Waktu Langsung (Tanpa Jeda)</div>
+                        <div style="font-size:.76rem; color:#713f12;">Perpanjang batas waktu sesi yang sedang berjalan tanpa menghentikan mahasiswa.</div>
+                    </div>
+                </label>
+            </div>
+
+            <div style="margin-bottom:.75rem;">
+                <label class="form-label" style="font-size:.8rem; margin-bottom:.25rem;" id="labelTambahanMenit">Tambahan waktu opsional (menit)</label>
+                <input type="number" name="tambahan_menit" id="lanjutTambahanMenit" class="form-control" min="0" max="300" value="0" oninput="perbaruiRingkasanModal()">
+                <div class="text-xs text-muted" style="margin-top:.25rem;" id="hintTambahanMenit">
+                    Biarkan 0 jika hanya menggunakan sisa waktu saat terhenti.
+                </div>
+            </div>
+
+            <div id="lanjutRingkasanWaktu" style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:.65rem .9rem; font-size:.8rem; color:#166534; font-weight:600; margin-bottom:1rem;"></div>
+
+            <div style="display:flex; justify-content:flex-end; gap:.5rem;">
                 <button type="button" class="btn btn-sm btn-outline" onclick="tutupLanjutkan()">Batal</button>
-                <button type="submit" class="btn btn-sm btn-primary"><i class="ri-check-line"></i> Izinkan Lanjut</button>
+                <button type="submit" class="btn btn-sm btn-primary"><i class="ri-check-line"></i> Simpan &amp; Terapkan</button>
             </div>
         </form>
     </div>
@@ -550,16 +612,17 @@
         if (ctx) {
             const dataSelesai = {{ (int) $stats['selesai'] }};
             const dataSedang = {{ (int) $stats['sedang'] }};
+            const dataMenunggu = {{ (int) $stats['menunggu'] }};
             const dataBelum = {{ (int) $stats['belum'] }};
             const total = {{ (int) $stats['total'] }};
 
             new Chart(ctx, {
                 type: 'doughnut',
                 data: {
-                    labels: ['Selesai', 'Sedang Mengerjakan', 'Belum Mengerjakan'],
+                    labels: ['Selesai', 'Sedang Mengerjakan', 'Siap Lanjut', 'Belum Mengerjakan'],
                     datasets: [{
-                        data: total > 0 ? [dataSelesai, dataSedang, dataBelum] : [0, 0, 1],
-                        backgroundColor: total > 0 ? ['#10b981', '#f59e0b', '#ef4444'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0'],
+                        data: total > 0 ? [dataSelesai, dataSedang, dataMenunggu, dataBelum] : [0, 0, 0, 1],
+                        backgroundColor: total > 0 ? ['#10b981', '#f59e0b', '#0284c7', '#ef4444'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0', '#e2e8f0'],
                         borderWidth: 2,
                         borderColor: '#ffffff',
                         hoverOffset: 4
@@ -586,18 +649,89 @@
         }
     });
 
-    // Modal izinkan lanjut ujian
-    function bukaLanjutkan(url, nama, menit, status) {
+    // Modal reset & kelola sesi ujian
+    let modalCtx = { sisaDetik: 0, durasiMenit: 60, status: 'selesai' };
+
+    function formatMenitDetik(totalDetik) {
+        const d = Math.max(0, Math.floor(totalDetik));
+        const m = Math.floor(d / 60);
+        const s = d % 60;
+        return `${m} menit ${s} detik`;
+    }
+
+    function bukaResetSesi(url, nama, status, sisaDetik, durasiMenit) {
+        modalCtx = { sisaDetik: Number(sisaDetik) || 0, durasiMenit: Number(durasiMenit) || 60, status };
         document.getElementById('formLanjutkan').action = url;
         document.getElementById('lanjutNama').textContent = nama;
-        document.getElementById('lanjutMenit').value = menit;
+        document.getElementById('lanjutInfoSisa').innerHTML =
+            `Sisa waktu saat terhenti/sekarang: <strong>${formatMenitDetik(modalCtx.sisaDetik)}</strong> &bull; Durasi penuh ujian: <strong>${modalCtx.durasiMenit} menit</strong>`;
+
+        document.getElementById('modeLanjut').checked = true;
+        document.getElementById('opsiTambahLangsung').style.display = status === 'berlangsung' ? 'flex' : 'none';
+        document.getElementById('lanjutTambahanMenit').value = (modalCtx.sisaDetik < 60) ? 15 : 0;
+
+        perbaruiRingkasanModal();
         document.getElementById('modalLanjutkan').style.display = 'flex';
         // hentikan auto-refresh agar modal tidak tertutup
         if (typeof refreshTimer !== 'undefined' && refreshTimer) { toggleAutoRefresh(); }
     }
+
+    function perbaruiRingkasanModal() {
+        const mode = document.querySelector('input[name="mode"]:checked')?.value || 'lanjut';
+        const input = document.getElementById('lanjutTambahanMenit');
+        const label = document.getElementById('labelTambahanMenit');
+        const hint = document.getElementById('hintTambahanMenit');
+        const box = document.getElementById('lanjutRingkasanWaktu');
+
+        if (mode === 'tambah_waktu' && Number(input.value) < 1) {
+            input.value = 15;
+        }
+        const tambahan = Math.max(0, parseInt(input.value || '0', 10));
+
+        if (mode === 'lanjut') {
+            label.textContent = 'Tambahan waktu opsional (menit)';
+            input.min = 0;
+            hint.textContent = 'Biarkan 0 jika hanya memakai sisa waktu saat terhenti.';
+            const totalDetik = modalCtx.sisaDetik + (tambahan * 60);
+            if (totalDetik < 60) {
+                box.style.background = '#fef2f2';
+                box.style.borderColor = '#fecaca';
+                box.style.color = '#991b1b';
+                box.textContent = 'Sisa waktu habis (< 1 menit). Isi tambahan waktu minimal 1 menit untuk melanjutkan.';
+            } else {
+                box.style.background = '#f0fdf4';
+                box.style.borderColor = '#bbf7d0';
+                box.style.color = '#166534';
+                box.textContent = `Total waktu tersedia saat mahasiswa mulai: ${formatMenitDetik(totalDetik)} (timer dibekukan hingga mahasiswa klik mulai).`;
+            }
+        } else if (mode === 'ulang') {
+            label.textContent = 'Tambahan waktu opsional di atas durasi penuh (menit)';
+            input.min = 0;
+            hint.textContent = 'Isi 0 untuk memakai durasi penuh standar ujian.';
+            const totalDetik = (modalCtx.durasiMenit * 60) + (tambahan * 60);
+            box.style.background = '#fff7ed';
+            box.style.borderColor = '#fed7aa';
+            box.style.color = '#9a3412';
+            box.textContent = `Jawaban lama akan dihapus. Total waktu baru: ${formatMenitDetik(totalDetik)} (timer dibekukan hingga mahasiswa klik mulai).`;
+        } else {
+            label.textContent = 'Tambahan waktu (menit)';
+            input.min = 1;
+            hint.textContent = 'Waktu ditambahkan langsung ke sesi ujian yang sedang berlangsung.';
+            const totalDetik = modalCtx.sisaDetik + (tambahan * 60);
+            box.style.background = '#fefce8';
+            box.style.borderColor = '#fde68a';
+            box.style.color = '#854d0e';
+            box.textContent = `Perkiraan sisa waktu setelah ditambah: ${formatMenitDetik(totalDetik)} (berjalan langsung).`;
+        }
+    }
+
     function tutupLanjutkan() {
         document.getElementById('modalLanjutkan').style.display = 'none';
     }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { tutupLanjutkan(); }
+    });
 
     // 2. Filter Tabel Mahasiswa
     function filterTableStatus(status, btn) {
@@ -632,6 +766,7 @@
             const txt = activeTab.textContent;
             if (txt.includes('Belum')) currentStatus = 'belum';
             else if (txt.includes('Sedang')) currentStatus = 'sedang';
+            else if (txt.includes('Siap Lanjut')) currentStatus = 'menunggu';
             else if (txt.includes('Selesai')) currentStatus = 'selesai';
         }
 
@@ -668,6 +803,9 @@
             teks += `• Total Mahasiswa : {{ $stats['total'] }} Orang\n`;
             teks += `• ✅ Selesai       : {{ $stats['selesai'] }} Orang ({{ $stats['persen_selesai'] }}%)\n`;
             teks += `• ⏳ Sedang Ujian  : {{ $stats['sedang'] }} Orang ({{ $stats['persen_sedang'] }}%)\n`;
+            @if($stats['menunggu'] > 0)
+                teks += `• ⏸️ Siap Lanjut   : {{ $stats['menunggu'] }} Orang ({{ $stats['persen_menunggu'] }}%)\n`;
+            @endif
             teks += `• ⚠️ Belum Mulai   : {{ $stats['belum'] }} Orang ({{ $stats['persen_belum'] }}%)\n\n`;
 
             @if($stats['belum'] > 0)

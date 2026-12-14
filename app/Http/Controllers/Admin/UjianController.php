@@ -252,7 +252,7 @@ class UjianController extends Controller
 
             return [
                 $i + 1, $m->username, $m->name, $m->kelas?->nama,
-                $p ? ($p->isSelesai() ? 'Selesai' : 'Berlangsung') : 'Belum ikut',
+                $p ? ($p->isSelesai() ? 'Selesai' : ($p->isMenunggu() ? 'Siap Lanjut' : 'Berlangsung')) : 'Belum ikut',
                 $p?->nilai ?? '', $p?->pelanggaran ?? '', $p?->selesai_at?->format('d/m/Y H:i') ?? '', $p?->catatan ?? '',
             ];
         })->all();

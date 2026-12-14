@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Dashboard Dosen')
 @section('page-title')
@@ -180,6 +180,8 @@
                                 <td>
                                     @if($act->status === 'selesai')
                                         <span class="badge badge-green">Selesai</span>
+                                    @elseif($act->status === 'menunggu')
+                                        <span class="badge badge-blue">Siap Lanjut</span>
                                     @else
                                         <span class="badge badge-blue">Berlangsung</span>
                                     @endif

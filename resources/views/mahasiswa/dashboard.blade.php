@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Portal Ujian Mahasiswa')
 @section('page-title')
@@ -40,7 +40,8 @@
             @php
                 $att = $attempts->get($u->id);
                 $isSelesai = $att && $att->isSelesai();
-                $isBerlangsung = $att && ! $att->isSelesai();
+                $isMenunggu = $att && $att->isMenunggu();
+                $isBerlangsung = $att && $att->status === 'berlangsung';
                 $isExpired = now()->isAfter($u->waktu_selesai);
                 $isUpcoming = now()->isBefore($u->waktu_mulai);
                 $canTake = ! $isSelesai && ! $isExpired && ! $isUpcoming;
@@ -64,6 +65,8 @@
                         <div>
                             @if($isSelesai)
                                 <span class="badge badge-green" style="font-size: 0.78rem;"><i class="ri-check-line"></i> Selesai</span>
+                            @elseif($isMenunggu)
+                                <span class="badge badge-blue" style="font-size: 0.78rem;"><i class="ri-pause-circle-line"></i> Siap Dilanjutkan</span>
                             @elseif($isBerlangsung)
                                 <span class="badge badge-amber" style="font-size: 0.78rem;"><i class="ri-loader-2-line"></i> Berlangsung</span>
                             @elseif($isUpcoming)
@@ -119,6 +122,17 @@
                             <a href="{{ route('mhs.ujian.hasil', $u) }}" class="btn btn-outline btn-sm">
                                 <i class="ri-file-chart-line"></i> Lihat Hasil
                             </a>
+                        </div>
+                    @elseif($isMenunggu)
+                        @php
+                            $sisaStr = gmdate('H:i:s', $att->sisaDetik());
+                        @endphp
+                        <a href="{{ route('mhs.ujian.konfirmasi', $u) }}" class="btn btn-primary btn-block" style="background: #0284c7; border: 0; color: #ffffff; font-weight: 700;">
+                            <i class="ri-play-circle-line"></i>
+                            {{ $att->isUlangDariAwal() ? 'Mulai Ulang Ujian' : 'Lanjutkan Ujian' }} (Sisa {{ $sisaStr }}) &rarr;
+                        </a>
+                        <div class="text-xs text-muted" style="text-align: center; margin-top: 0.35rem;">
+                            Timer belum berjalan hingga Anda klik mulai.
                         </div>
                     @elseif($isBerlangsung)
                         <a href="{{ route('mhs.ujian.kerjakan', $u) }}" class="btn btn-primary btn-block" style="background: #f59e0b; border: 0; color: #1e293b; font-weight: 700;">

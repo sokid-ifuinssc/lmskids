@@ -29,6 +29,9 @@ class UjianController extends Controller
     /** Selesaikan otomatis bila waktu habis. Mengembalikan true jika sudah selesai. */
     private function cekWaktu(UjianPeserta $p): bool
     {
+        if ($p->isMenunggu()) {
+            return false;
+        }
         if ($p->isSelesai()) {
             return true;
         }
@@ -60,6 +63,46 @@ class UjianController extends Controller
         $attempt = $this->attempt($ujian);
 
         if ($attempt) {
+            if ($attempt->isMenunggu()) {
+                if (! $attempt->bebas_jadwal && ! $ujian->bisaDikerjakan()) {
+                    return back()->with('error', 'Ujian belum dimulai atau sudah berakhir.');
+                }
+
+                $isUlangAwal = empty($attempt->urutan_soal);
+                $urutan = $attempt->urutan_soal;
+
+                if ($isUlangAwal) {
+                    $soalIds = $ujian->soal()->pluck('soal.id')->all();
+                    if (empty($soalIds)) {
+                        return back()->with('error', 'Ujian belum memiliki soal. Hubungi dosen.');
+                    }
+                    if ($ujian->acak_soal) {
+                        shuffle($soalIds);
+                    }
+                    $urutan = $soalIds;
+                }
+
+                $sisaDetik = max(60, (int) ($attempt->sisa_detik ?? ($ujian->durasi * 60)));
+                $batas = now()->addSeconds($sisaDetik);
+                if (! $attempt->bebas_jadwal && $batas->gt($ujian->waktu_selesai)) {
+                    $batas = $ujian->waktu_selesai->copy();
+                }
+
+                $updateData = [
+                    'urutan_soal' => $urutan,
+                    'batas_at' => $batas,
+                    'status' => 'berlangsung',
+                    'sisa_detik' => null,
+                ];
+                if ($isUlangAwal) {
+                    $updateData['mulai_at'] = now();
+                }
+
+                $attempt->update($updateData);
+
+                return redirect()->route('mhs.ujian.kerjakan', $ujian);
+            }
+
             return $this->cekWaktu($attempt)
                 ? redirect()->route('mhs.ujian.hasil', $ujian)
                 : redirect()->route('mhs.ujian.kerjakan', $ujian);
@@ -98,7 +141,7 @@ class UjianController extends Controller
     {
         $this->cekAkses($ujian);
         $attempt = $this->attempt($ujian);
-        if (! $attempt) {
+        if (! $attempt || $attempt->isMenunggu()) {
             return redirect()->route('mhs.ujian.konfirmasi', $ujian);
         }
         if ($this->cekWaktu($attempt)) {
@@ -119,6 +162,9 @@ class UjianController extends Controller
     public function jawab(Request $request, Ujian $ujian)
     {
         $attempt = $this->attempt($ujian);
+        if ($attempt && $attempt->isMenunggu()) {
+            return response()->json(['ok' => false, 'selesai' => true, 'redirect' => route('mhs.ujian.konfirmasi', $ujian)]);
+        }
         if (! $attempt || $this->cekWaktu($attempt)) {
             return response()->json(['ok' => false, 'selesai' => true, 'redirect' => route('mhs.ujian.hasil', $ujian)]);
         }
@@ -140,6 +186,9 @@ class UjianController extends Controller
     public function pelanggaran(Request $request, Ujian $ujian)
     {
         $attempt = $this->attempt($ujian);
+        if ($attempt && $attempt->isMenunggu()) {
+            return response()->json(['selesai' => true, 'redirect' => route('mhs.ujian.konfirmasi', $ujian)]);
+        }
         if (! $attempt || $this->cekWaktu($attempt)) {
             return response()->json(['selesai' => true, 'redirect' => route('mhs.ujian.hasil', $ujian)]);
         }
@@ -164,6 +213,13 @@ class UjianController extends Controller
     public function selesai(Request $request, Ujian $ujian)
     {
         $attempt = $this->attempt($ujian);
+        if ($attempt && $attempt->isMenunggu()) {
+            if ($request->expectsJson()) {
+                return response()->json(['redirect' => route('mhs.ujian.konfirmasi', $ujian)]);
+            }
+
+            return redirect()->route('mhs.ujian.konfirmasi', $ujian);
+        }
         if ($attempt && ! $attempt->isSelesai()) {
             // simpan jawaban terakhir yang ikut terkirim (fallback jika autosave gagal)
             foreach ((array) $request->input('jawaban', []) as $soalId => $isi) {
@@ -189,6 +245,9 @@ class UjianController extends Controller
         $attempt = $this->attempt($ujian);
         if (! $attempt) {
             return redirect()->route('mhs.dashboard');
+        }
+        if ($attempt->isMenunggu()) {
+            return redirect()->route('mhs.ujian.konfirmasi', $ujian);
         }
         if (! $this->cekWaktu($attempt)) {
             return redirect()->route('mhs.ujian.kerjakan', $ujian);

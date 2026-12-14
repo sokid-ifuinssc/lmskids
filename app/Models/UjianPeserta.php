@@ -12,7 +12,7 @@ class UjianPeserta extends Model
 
     protected $fillable = [
         'ujian_id', 'user_id', 'mulai_at', 'batas_at', 'selesai_at',
-        'status', 'pelanggaran', 'urutan_soal', 'nilai', 'catatan',
+        'status', 'sisa_detik', 'bebas_jadwal', 'pelanggaran', 'urutan_soal', 'nilai', 'catatan',
     ];
 
     protected function casts(): array
@@ -21,6 +21,8 @@ class UjianPeserta extends Model
             'mulai_at' => 'datetime',
             'batas_at' => 'datetime',
             'selesai_at' => 'datetime',
+            'sisa_detik' => 'integer',
+            'bebas_jadwal' => 'boolean',
             'urutan_soal' => 'array',
             'nilai' => 'decimal:2',
         ];
@@ -46,8 +48,39 @@ class UjianPeserta extends Model
         return $this->status === 'selesai';
     }
 
+    public function isMenunggu(): bool
+    {
+        return $this->status === 'menunggu';
+    }
+
+    public function isUlangDariAwal(): bool
+    {
+        return $this->isMenunggu() && empty($this->urutan_soal);
+    }
+
     public function sisaDetik(): int
     {
-        return max(0, now()->diffInSeconds($this->batas_at, false));
+        if ($this->isMenunggu()) {
+            return max(0, (int) ($this->sisa_detik ?? 0));
+        }
+
+        return max(0, (int) now()->diffInSeconds($this->batas_at, false));
+    }
+
+    public function sisaDetikSaatTerhenti(): int
+    {
+        if ($this->isMenunggu()) {
+            return max(0, (int) ($this->sisa_detik ?? 0));
+        }
+
+        if ($this->isSelesai()) {
+            if ($this->batas_at && $this->selesai_at) {
+                return max(0, (int) $this->selesai_at->diffInSeconds($this->batas_at, false));
+            }
+
+            return 0;
+        }
+
+        return $this->sisaDetik();
     }
 }

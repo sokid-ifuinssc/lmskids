@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Konfirmasi Ujian: ' . $ujian->judul)
 @section('page-title')
@@ -27,14 +27,44 @@
         </div>
 
         <div class="card-body" style="padding: 1.75rem;">
+            @php
+                $isMenunggu = $attempt && $attempt->isMenunggu();
+                $isUlangAwal = $attempt && $attempt->isUlangDariAwal();
+                $sisaMenungguDetik = $isMenunggu ? $attempt->sisaDetik() : 0;
+                $sisaMenitFloor = intdiv($sisaMenungguDetik, 60);
+                $sisaDetikMod = $sisaMenungguDetik % 60;
+            @endphp
+
+            @if($isMenunggu)
+                <div style="background: #f0f9ff; border: 1px solid #7dd3fc; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; color: #0c4a6e;">
+                    <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.4rem;">
+                        <i class="ri-pause-circle-fill" style="color: #0284c7; font-size: 1.2rem;"></i>
+                        {{ $isUlangAwal ? 'Sesi Direset: Mulai Ulang dari Awal' : 'Sesi Direset: Siap Melanjutkan Ujian' }}
+                    </div>
+                    <div style="font-size: 0.85rem; line-height: 1.6;">
+                        @if($isUlangAwal)
+                            Admin telah mereset sesi ujian Anda untuk dimulai dari awal (jawaban sebelumnya telah dihapus). Sisa waktu Anda sebesar <strong>{{ $sisaMenitFloor }} menit {{ $sisaDetikMod }} detik</strong> saat ini <strong>belum berjalan</strong> hingga Anda menekan tombol mulai di bawah.
+                        @else
+                            Admin telah mengizinkan Anda melanjutkan ujian. <strong>Jawaban Anda sebelumnya tetap tersimpan.</strong> Sisa waktu Anda sebesar <strong>{{ $sisaMenitFloor }} menit {{ $sisaDetikMod }} detik</strong> saat ini <strong>belum berjalan</strong> hingga Anda menekan tombol lanjutkan di bawah.
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             <!-- Informasi Penting Grid -->
             <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; text-align: center;">
                 <div style="background: #f8fafc; padding: 1rem; border-radius: 12px; border: 1px solid #e2e8f0;">
                     <div style="font-size: 1.75rem; color: #2f6f4f; margin-bottom: 0.25rem;">
                         <i class="ri-time-line"></i>
                     </div>
-                    <div class="text-xs text-muted">Durasi Ujian</div>
-                    <div style="font-size: 1.2rem; font-weight: 700; color: #1e293b;">{{ $ujian->durasi }} Menit</div>
+                    <div class="text-xs text-muted">{{ $isMenunggu ? 'Sisa Waktu Tersedia' : 'Durasi Ujian' }}</div>
+                    <div style="font-size: 1.2rem; font-weight: 700; color: #1e293b;">
+                        @if($isMenunggu)
+                            {{ $sisaMenitFloor }} mnt {{ $sisaDetikMod }} dtk
+                        @else
+                            {{ $ujian->durasi }} Menit
+                        @endif
+                    </div>
                 </div>
 
                 <div style="background: #f8fafc; padding: 1rem; border-radius: 12px; border: 1px solid #e2e8f0;">
@@ -99,7 +129,12 @@
                         Batal
                     </a>
                     <button type="submit" id="btnStartExam" class="btn btn-primary btn-lg" style="flex: 2; box-shadow: 0 4px 14px rgba(95, 18, 35, 0.35);" disabled>
-                        <i class="ri-pencil-fill"></i> Mulai Mengerjakan Ujian &rarr;
+                        <i class="{{ $isMenunggu ? 'ri-play-circle-fill' : 'ri-pencil-fill' }}"></i>
+                        @if($isMenunggu)
+                            {{ $isUlangAwal ? 'Mulai Ulang Ujian' : 'Lanjutkan Mengerjakan Ujian' }} &rarr;
+                        @else
+                            Mulai Mengerjakan Ujian &rarr;
+                        @endif
                     </button>
                 </div>
             </form>

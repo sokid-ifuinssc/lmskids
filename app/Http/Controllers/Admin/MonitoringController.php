@@ -8,6 +8,7 @@ use App\Models\Ujian;
 use App\Models\UjianPeserta;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class MonitoringController extends Controller
 {
@@ -31,15 +32,18 @@ class MonitoringController extends Controller
             'total' => 0,
             'selesai' => 0,
             'sedang' => 0,
+            'menunggu' => 0,
             'belum' => 0,
             'persen_selesai' => 0,
             'persen_sedang' => 0,
+            'persen_menunggu' => 0,
             'persen_belum' => 0,
             'persen_partisipasi' => 0,
             'rata_nilai' => 0,
         ];
         $listBelum = collect();
         $listSedang = collect();
+        $listMenunggu = collect();
         $listSelesai = collect();
 
         if ($selectedUjian) {
@@ -69,7 +73,8 @@ class MonitoringController extends Controller
                 $total = $allStudentsInTarget->count();
                 $selesaiCount = $pesertaMap->where('status', 'selesai')->count();
                 $sedangCount = $pesertaMap->where('status', 'berlangsung')->count();
-                $belumCount = max(0, $total - ($selesaiCount + $sedangCount));
+                $menungguCount = $pesertaMap->where('status', 'menunggu')->count();
+                $belumCount = max(0, $total - ($selesaiCount + $sedangCount + $menungguCount));
 
                 $selesaiPeserta = $pesertaMap->where('status', 'selesai');
                 $avgNilai = $selesaiPeserta->count() > 0 ? round((float) $selesaiPeserta->avg('nilai'), 2) : 0;
@@ -78,11 +83,13 @@ class MonitoringController extends Controller
                     'total' => $total,
                     'selesai' => $selesaiCount,
                     'sedang' => $sedangCount,
+                    'menunggu' => $menungguCount,
                     'belum' => $belumCount,
                     'persen_selesai' => $total > 0 ? round(($selesaiCount / $total) * 100, 1) : 0,
                     'persen_sedang' => $total > 0 ? round(($sedangCount / $total) * 100, 1) : 0,
+                    'persen_menunggu' => $total > 0 ? round(($menungguCount / $total) * 100, 1) : 0,
                     'persen_belum' => $total > 0 ? round(($belumCount / $total) * 100, 1) : 0,
-                    'persen_partisipasi' => $total > 0 ? round((($selesaiCount + $sedangCount) / $total) * 100, 1) : 0,
+                    'persen_partisipasi' => $total > 0 ? round((($selesaiCount + $sedangCount + $menungguCount) / $total) * 100, 1) : 0,
                     'rata_nilai' => $avgNilai,
                 ];
 
@@ -93,6 +100,8 @@ class MonitoringController extends Controller
                         $listSelesai->push(['user' => $m, 'attempt' => $attempt]);
                     } elseif ($attempt && $attempt->status === 'berlangsung') {
                         $listSedang->push(['user' => $m, 'attempt' => $attempt]);
+                    } elseif ($attempt && $attempt->status === 'menunggu') {
+                        $listMenunggu->push(['user' => $m, 'attempt' => $attempt]);
                     } else {
                         $listBelum->push(['user' => $m, 'attempt' => null]);
                     }
@@ -120,34 +129,103 @@ class MonitoringController extends Controller
             'stats',
             'listBelum',
             'listSedang',
+            'listMenunggu',
             'listSelesai'
         ));
     }
 
     /**
-     * Izinkan peserta melanjutkan ujian (gangguan teknis).
-     * Jawaban yang sudah tersimpan dipertahankan; hanya baris peserta ini yang berubah.
+     * Reset atau kelola sesi peserta ujian:
+     * - lanjut: bekukan sisa waktu saat terhenti (+ opsional tambahan menit), pertahankan jawaban.
+     * - ulang: hapus jawaban & mulai dari awal dengan durasi penuh (+ opsional tambahan menit), timer beku.
+     * - tambah_waktu: tambah batas_at langsung untuk peserta yang sedang berlangsung.
      */
     public function lanjutkan(Request $request, Ujian $ujian, UjianPeserta $peserta)
     {
         abort_unless($peserta->ujian_id === $ujian->id, 404);
 
         $data = $request->validate([
-            'menit' => 'required|integer|min:1|max:300',
+            'mode' => 'required|in:lanjut,ulang,tambah_waktu',
+            'tambahan_menit' => 'nullable|integer|min:0|max:300',
         ]);
 
-        $catatan = trim(($peserta->catatan ? $peserta->catatan . ' | ' : '')
-            . 'Dilanjutkan admin ' . now()->format('d/m H:i') . ' (+' . $data['menit'] . ' mnt)');
+        $mode = $data['mode'];
+        $tambahanMenit = (int) ($data['tambahan_menit'] ?? 0);
+
+        $appendCatatan = function (?string $existing, string $entry): string {
+            $combined = trim(($existing ? $existing . ' | ' : '') . $entry);
+
+            return mb_strlen($combined) > 250 ? mb_substr($combined, -250) : $combined;
+        };
+
+        if ($mode === 'lanjut') {
+            $sisaAsli = $peserta->sisaDetikSaatTerhenti();
+            $totalDetik = $sisaAsli + ($tambahanMenit * 60);
+
+            if ($totalDetik < 60) {
+                return back()->with('error', 'Sisa waktu saat terhenti sudah habis (kurang dari 1 menit). Silakan isi Tambahan Waktu minimal 1 menit agar mahasiswa dapat melanjutkan.');
+            }
+
+            $sisaMnt = intdiv($sisaAsli, 60);
+            $log = 'Reset lanjut ' . now()->format('d/m H:i') . " (sisa {$sisaMnt}m" . ($tambahanMenit > 0 ? " +{$tambahanMenit}m" : '') . ')';
+
+            $peserta->update([
+                'status' => 'menunggu',
+                'sisa_detik' => $totalDetik,
+                'bebas_jadwal' => true,
+                'selesai_at' => null,
+                'nilai' => null,
+                'pelanggaran' => 0,
+                'catatan' => $appendCatatan($peserta->catatan, $log),
+            ]);
+
+            $totalMnt = intdiv($totalDetik, 60);
+            $totalDtk = $totalDetik % 60;
+
+            return back()->with('success', "Sesi mahasiswa direset untuk dilanjutkan (jawaban tetap tersimpan). Timer dibekukan pada {$totalMnt} mnt {$totalDtk} dtk dan baru berjalan saat mahasiswa login & klik mulai.");
+        }
+
+        if ($mode === 'ulang') {
+            $totalDetik = ($ujian->durasi * 60) + ($tambahanMenit * 60);
+            $log = 'Reset ulang ' . now()->format('d/m H:i') . " ({$ujian->durasi}m" . ($tambahanMenit > 0 ? " +{$tambahanMenit}m" : '') . ')';
+
+            DB::transaction(function () use ($peserta, $totalDetik, $appendCatatan, $log) {
+                $peserta->jawaban()->delete();
+                $peserta->update([
+                    'status' => 'menunggu',
+                    'sisa_detik' => $totalDetik,
+                    'bebas_jadwal' => true,
+                    'urutan_soal' => null,
+                    'selesai_at' => null,
+                    'nilai' => null,
+                    'pelanggaran' => 0,
+                    'catatan' => $appendCatatan($peserta->catatan, $log),
+                ]);
+            });
+
+            $totalMnt = intdiv($totalDetik, 60);
+
+            return back()->with('success', "Sesi mahasiswa direset dari awal (jawaban lama dihapus). Total waktu {$totalMnt} menit baru berjalan saat mahasiswa login & klik mulai.");
+        }
+
+        // mode === 'tambah_waktu'
+        if ($peserta->status !== 'berlangsung') {
+            return back()->with('error', 'Tambah waktu langsung hanya berlaku untuk peserta yang sedang mengerjakan.');
+        }
+        if ($tambahanMenit < 1) {
+            return back()->with('error', 'Isi tambahan waktu minimal 1 menit.');
+        }
+
+        $base = now()->gt($peserta->batas_at) ? now() : $peserta->batas_at->copy();
+        $log = 'Tambah waktu ' . now()->format('d/m H:i') . " (+{$tambahanMenit}m)";
 
         $peserta->update([
-            'status' => 'berlangsung',
-            'selesai_at' => null,
-            'nilai' => null,
+            'batas_at' => $base->addMinutes($tambahanMenit),
             'pelanggaran' => 0,
-            'batas_at' => now()->addMinutes((int) $data['menit']),
-            'catatan' => $catatan,
+            'bebas_jadwal' => true,
+            'catatan' => $appendCatatan($peserta->catatan, $log),
         ]);
 
-        return back()->with('success', 'Peserta diizinkan melanjutkan ujian dengan sisa waktu ' . $data['menit'] . ' menit. Jawaban sebelumnya tetap tersimpan.');
-    }}
-
+        return back()->with('success', "Waktu ujian mahasiswa ditambah {$tambahanMenit} menit dan pelanggaran direset.");
+    }
+}
