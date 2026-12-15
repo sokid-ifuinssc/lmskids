@@ -13,8 +13,8 @@ class HasilController extends Controller
     {
         $user = auth()->user()->load('kelas');
 
-        // Mata kuliah yang memiliki ujian untuk kelas mahasiswa
-        $mkList = MataKuliah::whereHas('ujian.kelas', fn ($q) => $q->where('kelas.id', $user->kelas_id))
+        // Mata kuliah yang memiliki ujian untuk kelas atau peserta khusus mahasiswa
+        $mkList = MataKuliah::whereHas('ujian', fn ($q) => $q->untukMahasiswa($user))
             ->orderBy('nama')->get();
 
         $rekap = $mkList->map(function ($mk) use ($legger, $user) {

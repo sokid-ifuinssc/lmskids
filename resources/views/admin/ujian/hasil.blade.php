@@ -37,7 +37,7 @@
             </div>
             <div>
                 <div class="stat-value">{{ $ringkas['total'] }}</div>
-                <div class="stat-label">Total Peserta Kelas</div>
+                <div class="stat-label">Total Peserta Target</div>
             </div>
         </div>
         <div class="stat">
@@ -80,7 +80,7 @@
             <form action="{{ route('admin.ujian.hasil', $ujian) }}" method="GET" class="filters">
                 <select name="kelas" class="form-select" onchange="this.form.submit()">
                     <option value="">-- Semua Kelas Target --</option>
-                    @foreach($ujian->kelas as $k)
+                    @foreach($kelasFilterList as $k)
                         <option value="{{ $k->id }}" {{ request('kelas') == $k->id ? 'selected' : '' }}>
                             Kelas: {{ $k->nama }}
                         </option>

@@ -16,8 +16,18 @@ class LeggerService
     public function build(int $mataKuliahId, ?int $kelasId, ?int $userId = null): array
     {
         $ujianQuery = Ujian::where('mata_kuliah_id', $mataKuliahId);
-        if ($kelasId) {
-            $ujianQuery->whereHas('kelas', fn ($q) => $q->where('kelas.id', $kelasId));
+        if ($userId) {
+            $ujianQuery->where(function ($q) use ($kelasId, $userId) {
+                if ($kelasId) {
+                    $q->whereHas('kelas', fn ($k) => $k->where('kelas.id', $kelasId));
+                }
+                $q->orWhereHas('pesertaKhusus', fn ($u) => $u->where('users.id', $userId));
+            });
+        } elseif ($kelasId) {
+            $ujianQuery->where(function ($q) use ($kelasId) {
+                $q->whereHas('kelas', fn ($k) => $k->where('kelas.id', $kelasId))
+                    ->orWhereHas('pesertaKhusus', fn ($u) => $u->where('users.kelas_id', $kelasId));
+            });
         }
         /** @var Collection $ujian */
         $ujian = $ujianQuery->get()->sortBy([['sort_key', 'asc'], ['waktu_mulai', 'asc']])->values();

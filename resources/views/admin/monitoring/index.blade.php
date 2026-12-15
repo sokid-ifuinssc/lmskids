@@ -134,8 +134,8 @@
                                 <i class="ri-community-line"></i> Pilih Kelas Peserta
                             </label>
                             <select name="kelas_id" class="form-select" onchange="this.form.submit()" style="font-weight: 600; color: #1e293b;">
-                                @if($kelasList->count() > 1)
-                                    <option value="" {{ !$selectedKelas ? 'selected' : '' }}>-- Semua Kelas ({{ $kelasList->pluck('nama')->implode(', ') }}) --</option>
+                                @if($kelasList->count() > 1 || $selectedUjian->kelas->isEmpty())
+                                    <option value="all" {{ !$selectedKelas ? 'selected' : '' }}>-- Semua Kelas ({{ $kelasList->pluck('nama')->implode(', ') }}) --</option>
                                 @endif
                                 @foreach($kelasList as $k)
                                     <option value="{{ $k->id }}" {{ $selectedKelas && $selectedKelas->id == $k->id ? 'selected' : '' }}>
@@ -190,17 +190,17 @@
                 </a>
             </div>
         </div>
-    @elseif($kelasList->count() === 0)
-        <!-- Empty State Ujian Belum Dihubungkan ke Kelas -->
+    @elseif(!$hasTarget)
+        <!-- Empty State Ujian Belum Memiliki Target Peserta -->
         <div class="card" style="text-align: center; padding: 3rem 1.5rem;">
             <i class="ri-community-line" style="font-size: 3.5rem; color: #f59e0b; display: block; margin-bottom: 0.75rem;"></i>
-            <h3 style="color: #1e293b; font-size: 1.2rem; margin-bottom: 0.35rem;">Ujian Belum Dihubungkan ke Kelas Manapun</h3>
+            <h3 style="color: #1e293b; font-size: 1.2rem; margin-bottom: 0.35rem;">Ujian Belum Memiliki Kelas atau Mahasiswa Peserta</h3>
             <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 1.25rem;">
-                Ujian <strong>"{{ $selectedUjian->judul }}"</strong> belum memiliki kelas peserta. Silakan pilih kelas peserta di menu Kelola Ujian.
+                Ujian <strong>"{{ $selectedUjian->judul }}"</strong> belum memiliki kelas maupun mahasiswa peserta khusus. Silakan atur peserta di menu Kelola Ujian.
             </p>
             <div>
                 <a href="{{ route('admin.ujian.index') }}" class="btn btn-outline">
-                    <i class="ri-settings-4-line"></i> Atur Kelas Ujian
+                    <i class="ri-settings-4-line"></i> Atur Peserta Ujian
                 </a>
             </div>
         </div>
@@ -227,7 +227,21 @@
                         </h1>
                         <div style="font-size: 0.9rem; opacity: 0.9; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
                             <span><i class="ri-book-read-line"></i> {{ $selectedUjian->mataKuliah->nama }} ({{ $selectedUjian->mataKuliah->kode }})</span>
-                            <span><i class="ri-community-line"></i> Kelas: <strong>{{ $selectedKelas ? $selectedKelas->nama : 'Semua Kelas (' . $kelasList->pluck('nama')->implode(', ') . ')' }}</strong></span>
+                            <span>
+                                <i class="ri-community-line"></i> Target:
+                                <strong>
+                                    @if($selectedKelas)
+                                        Kelas {{ $selectedKelas->nama }}
+                                    @elseif($selectedUjian->kelas->isEmpty())
+                                        Peserta Khusus (Susulan)
+                                    @else
+                                        Semua Kelas ({{ $kelasList->pluck('nama')->implode(', ') }})
+                                    @endif
+                                </strong>
+                            </span>
+                            @if($selectedUjian->peserta_khusus_count > 0)
+                                <span><i class="ri-user-add-line"></i> Peserta Khusus: <strong>{{ $selectedUjian->peserta_khusus_count }} Siswa</strong></span>
+                            @endif
                             <span><i class="ri-time-line"></i> Durasi: {{ $selectedUjian->durasi }} Menit</span>
                         </div>
                     </div>

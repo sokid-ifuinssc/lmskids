@@ -13,12 +13,11 @@ class UjianController extends Controller
 {
     public function __construct(private PenilaianService $penilaian) {}
 
-    /** Pastikan ujian ditujukan untuk kelas mahasiswa & sedang aktif. */
+    /** Pastikan ujian ditujukan untuk mahasiswa (lewat kelas atau peserta khusus) & sedang aktif. */
     private function cekAkses(Ujian $ujian): void
     {
         $user = auth()->user();
-        $boleh = $ujian->is_active && $ujian->kelas()->where('kelas.id', $user->kelas_id)->exists();
-        abort_unless($boleh, 403, 'Ujian ini tidak tersedia untuk kelas Anda.');
+        abort_unless($ujian->bolehDiaksesOleh($user), 403, 'Ujian ini tidak tersedia untuk Anda.');
     }
 
     private function attempt(Ujian $ujian): ?UjianPeserta

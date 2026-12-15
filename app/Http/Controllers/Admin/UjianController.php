@@ -21,7 +21,7 @@ class UjianController extends Controller
     public function index(Request $request)
     {
         $ujian = Ujian::with(['mataKuliah', 'kelas'])
-            ->withCount(['soal', 'peserta'])
+            ->withCount(['soal', 'peserta', 'pesertaKhusus'])
             ->when($request->mk, fn ($q, $v) => $q->where('mata_kuliah_id', $v))
             ->when($request->jenis, fn ($q, $v) => $q->where('jenis', $v))
             ->latest('waktu_mulai')
@@ -31,6 +31,7 @@ class UjianController extends Controller
             'ujian' => $ujian,
             'mkList' => MataKuliah::orderBy('nama')->get(),
             'kelasList' => Kelas::orderBy('nama')->get(),
+            'mahasiswaList' => User::mahasiswa()->with('kelas')->orderBy('kelas_id')->orderBy('username')->get(),
         ]);
     }
 
@@ -39,6 +40,7 @@ class UjianController extends Controller
         $data = $this->validated($request);
         $ujian = Ujian::create($data);
         $ujian->kelas()->sync($request->input('kelas_ids', []));
+        $ujian->pesertaKhusus()->sync($request->input('user_ids', []));
 
         return redirect()->route('admin.ujian.soal', $ujian)
             ->with('success', 'Ujian dibuat. Silakan pilih / generate soal dari bank soal.');
@@ -47,9 +49,10 @@ class UjianController extends Controller
     public function edit(Ujian $ujian)
     {
         return view('admin.ujian.edit', [
-            'ujian' => $ujian->load('kelas'),
+            'ujian' => $ujian->load(['kelas', 'pesertaKhusus']),
             'mkList' => MataKuliah::orderBy('nama')->get(),
             'kelasList' => Kelas::orderBy('nama')->get(),
+            'mahasiswaList' => User::mahasiswa()->with('kelas')->orderBy('kelas_id')->orderBy('username')->get(),
         ]);
     }
 
@@ -57,6 +60,7 @@ class UjianController extends Controller
     {
         $ujian->update($this->validated($request, $ujian->id));
         $ujian->kelas()->sync($request->input('kelas_ids', []));
+        $ujian->pesertaKhusus()->sync($request->input('user_ids', []));
 
         return redirect()->route('admin.ujian.index')->with('success', 'Ujian diperbarui.');
     }
@@ -74,8 +78,8 @@ class UjianController extends Controller
             if ($ujian->soal()->count() === 0) {
                 return back()->with('error', 'Ujian belum memiliki soal. Tambahkan soal sebelum mengaktifkan.');
             }
-            if ($ujian->kelas()->count() === 0) {
-                return back()->with('error', 'Ujian belum memiliki kelas tujuan.');
+            if (! $ujian->hasTargetPeserta()) {
+                return back()->with('error', 'Ujian belum memiliki kelas atau mahasiswa peserta tujuan.');
             }
         }
         $ujian->update(['is_active' => ! $ujian->is_active]);
@@ -95,16 +99,21 @@ class UjianController extends Controller
             'waktu_mulai' => 'required|date',
             'waktu_selesai' => 'required|date|after:waktu_mulai',
             'max_pelanggaran' => 'required|integer|min:1|max:10',
-            'kelas_ids' => 'required|array|min:1',
+            'kelas_ids' => 'nullable|array|required_without:user_ids',
             'kelas_ids.*' => 'exists:kelas,id',
+            'user_ids' => 'nullable|array|required_without:kelas_ids',
+            'user_ids.*' => [Rule::exists('users', 'id')->where('role', 'mahasiswa')],
             'keterangan' => 'nullable|string',
-        ], [], [
+        ], [
+            'kelas_ids.required_without' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
+            'user_ids.required_without' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
+        ], [
             'kode' => 'Kode ujian', 'mata_kuliah_id' => 'Mata kuliah', 'cpmk_ke' => 'CPMK ke-',
             'waktu_mulai' => 'Waktu mulai', 'waktu_selesai' => 'Waktu selesai', 'kelas_ids' => 'Kelas tujuan',
-            'max_pelanggaran' => 'Batas pelanggaran',
+            'user_ids' => 'Mahasiswa peserta', 'max_pelanggaran' => 'Batas pelanggaran',
         ]);
 
-        unset($data['kelas_ids']);
+        unset($data['kelas_ids'], $data['user_ids']);
         $data['kode'] = strtoupper(trim($data['kode']));
         $data['cpmk_ke'] = $data['jenis'] === 'CPMK' ? $data['cpmk_ke'] : null;
         $data['acak_soal'] = $request->boolean('acak_soal');
@@ -223,11 +232,11 @@ class UjianController extends Controller
 
     public function hasil(Request $request, Ujian $ujian)
     {
-        $ujian->load(['mataKuliah', 'kelas'])->loadCount('soal');
-        $kelasIds = $request->kelas ? [(int) $request->kelas] : $ujian->kelas->pluck('id')->all();
+        $ujian->load(['mataKuliah', 'kelas', 'pesertaKhusus'])->loadCount('soal');
+        $kelasFilterList = $ujian->targetKelasList();
+        $filterKelasIds = $request->kelas ? [(int) $request->kelas] : null;
 
-        $mahasiswa = User::mahasiswa()->with('kelas')->whereIn('kelas_id', $kelasIds)
-            ->orderBy('kelas_id')->orderBy('username')->get();
+        $mahasiswa = $ujian->targetMahasiswaQuery($filterKelasIds)->get();
         $peserta = UjianPeserta::where('ujian_id', $ujian->id)->get()->keyBy('user_id');
 
         $ringkas = [
@@ -237,14 +246,13 @@ class UjianController extends Controller
             'rata' => round((float) $peserta->where('status', 'selesai')->whereIn('user_id', $mahasiswa->pluck('id'))->avg('nilai'), 2),
         ];
 
-        return view('admin.ujian.hasil', compact('ujian', 'mahasiswa', 'peserta', 'ringkas'));
+        return view('admin.ujian.hasil', compact('ujian', 'mahasiswa', 'peserta', 'ringkas', 'kelasFilterList'));
     }
 
     public function exportHasil(Ujian $ujian, ExcelService $excel)
     {
-        $ujian->load(['mataKuliah', 'kelas']);
-        $mahasiswa = User::mahasiswa()->with('kelas')->whereIn('kelas_id', $ujian->kelas->pluck('id'))
-            ->orderBy('kelas_id')->orderBy('username')->get();
+        $ujian->load(['mataKuliah', 'kelas', 'pesertaKhusus']);
+        $mahasiswa = $ujian->targetMahasiswaQuery()->get();
         $peserta = UjianPeserta::where('ujian_id', $ujian->id)->get()->keyBy('user_id');
 
         $rows = $mahasiswa->values()->map(function ($m, $i) use ($peserta) {

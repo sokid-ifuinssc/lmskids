@@ -24,7 +24,7 @@ class DashboardController extends Controller
         ];
 
         $ujianTerdekat = Ujian::with(['mataKuliah', 'kelas'])
-            ->withCount(['soal', 'peserta'])
+            ->withCount(['soal', 'peserta', 'pesertaKhusus'])
             ->where('waktu_selesai', '>=', now())
             ->orderBy('waktu_mulai')
             ->limit(6)

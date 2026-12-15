@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Kelola Ujian')
 @section('page-title')
@@ -118,7 +118,7 @@
                     <!-- Kelas/Semester Tujuan -->
                     <div class="form-group mb-0">
                         <label class="form-label">
-                            Kelas / Semester Tujuan <span class="req">*</span>
+                            Kelas / Semester Tujuan
                         </label>
                         <div class="check-grid" style="padding-top: 0.2rem;">
                             @foreach($kelasList as $k)
@@ -129,10 +129,20 @@
                                 </label>
                             @endforeach
                         </div>
+                        <div class="text-xs text-muted" style="margin-top: 0.25rem;">
+                            Pilih kelas, mahasiswa perorangan di bawah, atau keduanya.
+                        </div>
                         @error('kelas_ids')
                             <div class="invalid">{{ $message }}</div>
                         @enderror
                     </div>
+
+                    @include('admin.ujian._peserta_picker', [
+                        'kelasList' => $kelasList,
+                        'mahasiswaList' => $mahasiswaList,
+                        'selectedUsers' => old('user_ids', []),
+                        'defaultOpen' => ! empty(old('user_ids', [])),
+                    ])
 
                     <!-- Waktu Mulai & Waktu Selesai -->
                     <div class="form-group mb-0">
@@ -217,7 +227,7 @@
                         <th>NAMA MK</th>
                         <th>KATEGORI</th>
                         <th>DURASI</th>
-                        <th>KELAS</th>
+                        <th>PESERTA / KELAS</th>
                         <th>WAKTU UJIAN</th>
                         <th>STATUS</th>
                         <th style="text-align: right;">AKSI</th>
@@ -241,11 +251,17 @@
                             <td>{{ $u->durasi }} menit</td>
                             <td>
                                 <div style="display: flex; flex-wrap: wrap; gap: 0.25rem;">
-                                    @forelse($u->kelas as $k)
+                                    @foreach($u->kelas as $k)
                                         <span class="badge" style="background: #e2e8f0; color: #334155;">{{ $k->nama }}</span>
-                                    @empty
+                                    @endforeach
+                                    @if($u->peserta_khusus_count > 0)
+                                        <span class="badge badge-amber" title="Peserta perorangan / susulan">
+                                            <i class="ri-user-add-line"></i> {{ $u->kelas->isEmpty() ? $u->peserta_khusus_count . ' Siswa Khusus' : '+' . $u->peserta_khusus_count . ' Siswa' }}
+                                        </span>
+                                    @endif
+                                    @if($u->kelas->isEmpty() && $u->peserta_khusus_count === 0)
                                         <span class="text-muted text-xs">-</span>
-                                    @endforelse
+                                    @endif
                                 </div>
                             </td>
                             <td>

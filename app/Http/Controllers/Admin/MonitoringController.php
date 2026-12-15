@@ -16,6 +16,7 @@ class MonitoringController extends Controller
     {
         // 1. Ambil semua ujian yang ada, prioritaskan yang aktif dan terbaru
         $ujianList = Ujian::with(['mataKuliah', 'kelas'])
+            ->withCount('pesertaKhusus')
             ->orderByDesc('is_active')
             ->orderByDesc('waktu_mulai')
             ->get();
@@ -26,6 +27,7 @@ class MonitoringController extends Controller
 
         $kelasList = collect();
         $selectedKelas = null;
+        $hasTarget = false;
         $mahasiswa = collect();
         $pesertaMap = collect();
         $stats = [
@@ -47,22 +49,24 @@ class MonitoringController extends Controller
         $listSelesai = collect();
 
         if ($selectedUjian) {
-            $selectedUjian->loadCount('soal');
-            $kelasList = $selectedUjian->kelas()->orderBy('nama')->get();
+            $selectedUjian->loadCount(['soal', 'pesertaKhusus']);
+            $hasTarget = $selectedUjian->hasTargetPeserta();
+            $kelasList = $selectedUjian->targetKelasList();
 
-            // Tentukan kelas yang dipilih (default ke kelas pertama dari ujian jika belum memilih)
-            $kelasId = $request->kelas_id ? (int) $request->kelas_id : $kelasList->first()?->id;
-            $selectedKelas = $kelasId ? $kelasList->firstWhere('id', $kelasId) : null;
+            // Tentukan kelas yang dipilih (untuk ujian susulan tanpa kelas, tampilkan semua peserta langsung)
+            if ($request->kelas_id === 'all') {
+                $selectedKelas = null;
+            } elseif ($request->filled('kelas_id')) {
+                $selectedKelas = $kelasList->firstWhere('id', (int) $request->kelas_id);
+            } elseif ($selectedUjian->kelas->isNotEmpty()) {
+                $selectedKelas = $kelasList->first();
+            } else {
+                $selectedKelas = null;
+            }
 
-            $targetKelasIds = $selectedKelas ? [$selectedKelas->id] : $kelasList->pluck('id')->all();
-
-            if (! empty($targetKelasIds)) {
-                $allStudentsInTarget = User::mahasiswa()
-                    ->with('kelas')
-                    ->whereIn('kelas_id', $targetKelasIds)
-                    ->orderBy('kelas_id')
-                    ->orderBy('username')
-                    ->get();
+            if ($hasTarget) {
+                $filterKelasIds = $selectedKelas ? [$selectedKelas->id] : null;
+                $allStudentsInTarget = $selectedUjian->targetMahasiswaQuery($filterKelasIds)->get();
 
                 // Ambil data attempt peserta
                 $pesertaMap = UjianPeserta::where('ujian_id', $selectedUjian->id)
@@ -124,6 +128,7 @@ class MonitoringController extends Controller
             'selectedUjian',
             'kelasList',
             'selectedKelas',
+            'hasTarget',
             'mahasiswa',
             'pesertaMap',
             'stats',

@@ -103,10 +103,13 @@
                                         <span class="mono">{{ $u->kode }}</span>
                                     </div>
                                     <div class="text-xs text-muted" style="margin-top: 2px;">
-                                        Kelas:
+                                        Peserta:
                                         @foreach($u->kelas as $k)
                                             <span class="badge" style="font-size: 0.65rem;">{{ $k->nama }}</span>
                                         @endforeach
+                                        @if($u->peserta_khusus_count > 0)
+                                            <span class="badge badge-amber" style="font-size: 0.65rem;">{{ $u->kelas->isEmpty() ? $u->peserta_khusus_count . ' Siswa Khusus' : '+' . $u->peserta_khusus_count . ' Siswa' }}</span>
+                                        @endif
                                     </div>
                                 </td>
                                 <td>

@@ -17,7 +17,7 @@ class DashboardController extends Controller
 
         $ujian = Ujian::with('mataKuliah')->withCount('soal')
             ->where('is_active', true)
-            ->whereHas('kelas', fn ($q) => $q->where('kelas.id', $user->kelas_id))
+            ->untukMahasiswa($user)
             ->where(function ($q) use ($resumableUjianIds) {
                 $q->where('waktu_selesai', '>=', now()->subDays(1));
                 if (! empty($resumableUjianIds)) {

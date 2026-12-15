@@ -118,10 +118,11 @@
                     <!-- Kelas Tujuan -->
                     <div class="form-group mb-0">
                         <label class="form-label">
-                            Kelas / Semester Tujuan <span class="req">*</span>
+                            Kelas / Semester Tujuan
                         </label>
                         @php
                             $selectedKelas = old('kelas_ids', $ujian->kelas->pluck('id')->all());
+                            $selectedUsers = old('user_ids', $ujian->pesertaKhusus->pluck('id')->all());
                         @endphp
                         <div class="check-grid" style="padding-top: 0.2rem;">
                             @foreach($kelasList as $k)
@@ -132,7 +133,20 @@
                                 </label>
                             @endforeach
                         </div>
+                        <div class="text-xs text-muted" style="margin-top: 0.25rem;">
+                            Pilih kelas, mahasiswa perorangan di bawah, atau keduanya.
+                        </div>
+                        @error('kelas_ids')
+                            <div class="invalid">{{ $message }}</div>
+                        @enderror
                     </div>
+
+                    @include('admin.ujian._peserta_picker', [
+                        'kelasList' => $kelasList,
+                        'mahasiswaList' => $mahasiswaList,
+                        'selectedUsers' => $selectedUsers,
+                        'defaultOpen' => ! empty($selectedUsers),
+                    ])
 
                     <!-- Waktu Mulai & Waktu Selesai -->
                     <div class="form-group mb-0">
