@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Data Pengguna')
 @section('page-title')
@@ -19,9 +19,10 @@
 
             <!-- Filters & Actions Matching Reference Screenshot -->
             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                <form action="{{ route('admin.mahasiswa.index') }}" method="GET" style="display: flex; gap: 0.4rem; align-items: center;">
-                    <select name="kelas" class="form-select" onchange="this.form.submit()" style="min-width: 140px; min-height: 36px; font-size: 0.85rem;">
+                <form action="{{ route('admin.mahasiswa.index') }}" method="GET" class="filters">
+                    <select name="kelas" class="form-select" onchange="this.form.submit()" style="min-width: 150px; min-height: 36px; font-size: 0.85rem;">
                         <option value="">Semua Kelas</option>
+                        <option value="none" {{ request('kelas') === 'none' ? 'selected' : '' }}>Belum Ada Kelas ({{ $tanpaKelasCount }})</option>
                         @foreach($kelasList as $k)
                             <option value="{{ $k->id }}" {{ request('kelas') == $k->id ? 'selected' : '' }}>
                                 {{ $k->nama }} ({{ $k->mahasiswa_count }})
@@ -29,9 +30,16 @@
                         @endforeach
                     </select>
 
+                    <select name="status" class="form-select" onchange="this.form.submit()" style="min-width: 155px; min-height: 36px; font-size: 0.85rem;">
+                        <option value="">Semua Status</option>
+                        <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Menunggu Validasi ({{ $pendingCount }})</option>
+                        <option value="aktif" {{ request('status') === 'aktif' ? 'selected' : '' }}>Aktif</option>
+                        <option value="unverified" {{ request('status') === 'unverified' ? 'selected' : '' }}>Belum Verifikasi Email</option>
+                    </select>
+
                     <div class="search">
                         <i class="ri-search-line"></i>
-                        <input type="text" name="q" class="form-control" placeholder="Cari NIM / Nama..." value="{{ request('q') }}" style="min-height: 36px; font-size: 0.85rem; width: 170px;">
+                        <input type="text" name="q" class="form-control" placeholder="Cari NIM / NIK / Nama / HP..." value="{{ request('q') }}" style="min-height: 36px; font-size: 0.85rem; width: 200px;">
                     </div>
 
                     <a href="{{ route('admin.mahasiswa.index') }}" class="btn btn-outline btn-sm" title="Refresh Data">
@@ -42,7 +50,7 @@
                 <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalImportMhs').showModal()" title="Import Mahasiswa dari File Excel">
                     <i class="ri-file-excel-2-line" style="color: #10b981;"></i> Import Excel
                 </button>
-                <a href="{{ route('admin.mahasiswa.export', ['kelas' => request('kelas')]) }}" class="btn btn-outline btn-sm" title="Export Excel">
+                <a href="{{ route('admin.mahasiswa.export', ['kelas' => request('kelas'), 'status' => request('status'), 'q' => request('q')]) }}" class="btn btn-outline btn-sm" title="Export Excel">
                     <i class="ri-download-2-line"></i> Export
                 </a>
                 <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('modalTambahMhs').showModal()">
@@ -50,6 +58,18 @@
                 </button>
             </div>
         </div>
+
+        @if($pendingCount > 0)
+            <div style="background: #fffbeb; border-bottom: 1px solid #fde68a; padding: 0.7rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: #92400e;">
+                    <i class="ri-user-received-2-line" style="font-size: 1.1rem; color: #d97706;"></i>
+                    <span>Ada <strong>{{ $pendingCount }}</strong> pengguna baru yang menunggu validasi aktivasi akun &amp; alokasi kelas.</span>
+                </div>
+                <a href="{{ route('admin.mahasiswa.index', ['status' => 'pending']) }}" class="btn btn-sm" style="background: #f59e0b; color: #fff;">
+                    <i class="ri-shield-check-line"></i> Lihat Menunggu Validasi
+                </a>
+            </div>
+        @endif
 
         @if($mahasiswa->total() > 0)
             <div style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 0.6rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
@@ -63,7 +83,7 @@
                 </div>
                 <div>
                     <button type="button" class="btn btn-outline btn-sm" style="color: #ef4444; border-color: #fca5a5;" onclick="confirmDeleteAllMhs()">
-                        <i class="ri-delete-bin-7-line"></i> Hapus Semua Mahasiswa{{ request('kelas') || request('q') ? ' (Sesuai Filter)' : '' }}
+                        <i class="ri-delete-bin-7-line"></i> Hapus Semua Mahasiswa{{ request('kelas') || request('status') || request('q') ? ' (Sesuai Filter)' : '' }}
                     </button>
                 </div>
             </div>
@@ -74,9 +94,10 @@
             @method('DELETE')
             <input type="hidden" name="all" id="mhsDeleteAllInput" value="0">
             <input type="hidden" name="kelas" value="{{ request('kelas') }}">
+            <input type="hidden" name="status" value="{{ request('status') }}">
             <input type="hidden" name="q" value="{{ request('q') }}">
 
-            <!-- Table of Users Matching Reference Screenshot media_1791971082538.png -->
+            <!-- Table of Users -->
             <div class="table-wrap">
                 <table class="table">
                     <thead>
@@ -84,11 +105,11 @@
                             <th style="width: 40px; text-align: center;">
                                 <input type="checkbox" id="checkAllMhs" onclick="toggleSelectAllMhs(this)" title="Pilih Semua di Halaman Ini">
                             </th>
-                            <th style="width: 170px;">NIM/NIP</th>
-                            <th>NAMA LENGKAP</th>
-                            <th style="width: 140px;">ROLE</th>
-                            <th style="width: 170px;">KELAS/SEMESTER</th>
-                            <th style="width: 100px; text-align: right;">AKSI</th>
+                            <th style="width: 170px;">NIM / NIK</th>
+                            <th>NAMA &amp; KONTAK</th>
+                            <th style="width: 160px;">KELAS/SEMESTER</th>
+                            <th style="width: 185px;">STATUS AKUN</th>
+                            <th style="width: 195px; text-align: right;">AKSI</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -101,24 +122,55 @@
                                     <strong class="mono" style="color: #275e43; font-size: 0.9rem;">
                                         {{ $m->username }}
                                     </strong>
+                                    @if($m->nik && $m->nik !== $m->username)
+                                        <div class="text-xs text-muted mono">NIK: {{ $m->nik }}</div>
+                                    @endif
                                 </td>
                                 <td>
                                     <div style="font-weight: 600; color: #1e293b;">{{ $m->name }}</div>
-                                </td>
-                                <td>
-                                    <span class="badge badge-blue" style="font-size: 0.74rem; text-transform: lowercase;">
-                                        {{ $m->role }}
-                                    </span>
+                                    @if($m->email || $m->no_hp)
+                                        <div class="text-xs text-muted" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 2px;">
+                                            @if($m->no_hp)
+                                                <span><i class="ri-phone-line"></i> {{ $m->no_hp }}</span>
+                                            @endif
+                                            @if($m->email)
+                                                <span><i class="ri-mail-line"></i> {{ $m->email }}</span>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     @if($m->kelas)
                                         <span style="font-weight: 600; color: #334155;">{{ $m->kelas->nama }}</span>
                                     @else
-                                        <span class="text-xs text-muted">-</span>
+                                        <span class="badge badge-amber">Belum Dialokasikan</span>
                                     @endif
+                                </td>
+                                <td>
+                                    <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start;">
+                                        @if($m->is_active)
+                                            <span class="badge badge-green"><i class="ri-checkbox-circle-line"></i> Aktif</span>
+                                        @else
+                                            <span class="badge badge-amber"><i class="ri-time-line"></i> Menunggu Validasi</span>
+                                        @endif
+
+                                        @if($m->email)
+                                            @if($m->email_verified_at)
+                                                <span class="text-xs" style="color: #15803d;"><i class="ri-mail-check-line"></i> Email terkonfirmasi</span>
+                                            @else
+                                                <span class="text-xs" style="color: #b91c1c;"><i class="ri-mail-close-line"></i> Email belum dikonfirmasi</span>
+                                            @endif
+                                        @endif
+                                    </div>
                                 </td>
                                 <td style="text-align: right;">
                                     <div class="actions">
+                                        <button type="button"
+                                                class="btn btn-sm {{ $m->is_active ? 'btn-outline' : 'btn-primary' }}"
+                                                onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }})"
+                                                title="Validasi Aktivasi &amp; Alokasi Kelas">
+                                            <i class="ri-shield-check-line"></i> {{ $m->is_active ? 'Atur' : 'Validasi' }}
+                                        </button>
                                         <a href="{{ route('admin.mahasiswa.edit', $m) }}" class="btn-icon" title="Edit Mahasiswa">
                                             <i class="ri-edit-line" style="color: #ea580c;"></i>
                                         </a>
@@ -154,6 +206,57 @@
             </div>
         @endif
     </div>
+
+    <!-- Modal Validasi Aktivasi & Alokasi Kelas -->
+    <dialog class="modal" id="modalAktivasiMhs">
+        <div class="modal-header">
+            <h3><i class="ri-shield-check-line" style="color: #0284c7;"></i> Validasi Aktivasi &amp; Alokasi Kelas</h3>
+            <button type="button" class="btn-icon" onclick="this.closest('dialog').close()">&times;</button>
+        </div>
+        <form id="formAktivasiMhs" method="POST">
+            @csrf
+            @method('PATCH')
+            <div class="modal-body">
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 1rem; font-size: 0.84rem; line-height: 1.65;">
+                    <div><strong>Nama:</strong> <span id="aktNama"></span></div>
+                    <div><strong>NIM / NIK:</strong> <span id="aktUsername" class="mono"></span></div>
+                    <div><strong>No. HP:</strong> <span id="aktNoHp"></span></div>
+                    <div><strong>Email:</strong> <span id="aktEmail"></span> <span id="aktEmailBadge"></span></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="aktKelas" class="form-label">Alokasikan ke Kelas / Semester</label>
+                    <input type="text" name="kelas" id="aktKelas" class="form-control" list="listKelasOptions" placeholder="Kosongkan jika belum dialokasikan atau ketik nama kelas...">
+                    <div class="form-hint">Ketik nama kelas yang sudah ada atau nama baru untuk otomatis dibuat.</div>
+                </div>
+
+                <div class="form-group" id="aktForceVerifyWrap" style="display: none;">
+                    <label class="check">
+                        <input type="checkbox" name="force_verify_email" value="1" id="aktForceVerify">
+                        <span style="font-size: 0.84rem;">Tandai email sudah terkonfirmasi secara manual oleh Admin</span>
+                    </label>
+                </div>
+
+                <div class="form-group mb-0">
+                    <label class="form-label">Status Akun</label>
+                    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                        <label class="check" style="padding: 0.5rem 0.85rem; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 8px; flex: 1;">
+                            <input type="radio" name="is_active" value="1" id="aktStatusAktif">
+                            <span style="font-weight: 600; color: #166534;">Aktifkan Akun</span>
+                        </label>
+                        <label class="check" style="padding: 0.5rem 0.85rem; border: 1px solid #fecaca; background: #fef2f2; border-radius: 8px; flex: 1;">
+                            <input type="radio" name="is_active" value="0" id="aktStatusNonaktif">
+                            <span style="font-weight: 600; color: #991b1b;">Nonaktifkan</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Batal</button>
+                <button type="submit" class="btn btn-primary"><i class="ri-check-line"></i> Simpan Validasi</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- Modal Tambah Mahasiswa Manual -->
     <dialog class="modal" id="modalTambahMhs">
@@ -252,6 +355,37 @@
     </dialog>
 
     <script>
+        function bukaModalAktivasi(url, nama, username, email, noHp, kelasNama, isActive, emailVerified) {
+            document.getElementById('formAktivasiMhs').action = url;
+            document.getElementById('aktNama').textContent = nama;
+            document.getElementById('aktUsername').textContent = username;
+            document.getElementById('aktEmail').textContent = email;
+            document.getElementById('aktNoHp').textContent = noHp;
+            document.getElementById('aktKelas').value = kelasNama || '';
+
+            const badge = document.getElementById('aktEmailBadge');
+            const verifyWrap = document.getElementById('aktForceVerifyWrap');
+            const verifyCb = document.getElementById('aktForceVerify');
+            verifyCb.checked = false;
+
+            if (email && email !== '-') {
+                if (emailVerified) {
+                    badge.innerHTML = '<span class="badge badge-green" style="margin-left: 0.35rem;">Terkonfirmasi</span>';
+                    verifyWrap.style.display = 'none';
+                } else {
+                    badge.innerHTML = '<span class="badge badge-red" style="margin-left: 0.35rem;">Belum Konfirmasi</span>';
+                    verifyWrap.style.display = 'block';
+                }
+            } else {
+                badge.innerHTML = '';
+                verifyWrap.style.display = 'none';
+            }
+
+            document.getElementById('aktStatusAktif').checked = true;
+
+            document.getElementById('modalAktivasiMhs').showModal();
+        }
+
         function displayFilename(input, targetId) {
             if (input.files && input.files[0]) {
                 document.getElementById(targetId).textContent = '📄 ' + input.files[0].name;
@@ -292,7 +426,7 @@
         }
 
         function confirmDeleteAllMhs() {
-            const filterInfo = "{{ request('kelas') || request('q') ? 'sesuai filter saat ini' : 'seluruhnya di sistem' }}";
+            const filterInfo = "{{ request('kelas') || request('status') || request('q') ? 'sesuai filter saat ini' : 'seluruhnya di sistem' }}";
             if (confirm(`PERINGATAN: Yakin ingin menghapus SEMUA data mahasiswa ${filterInfo}?\n\nCatatan: Akun Admin TIDAK akan dihapus.`)) {
                 document.getElementById('mhsDeleteAllInput').value = '1';
                 document.getElementById('formBulkDeleteMhs').submit();

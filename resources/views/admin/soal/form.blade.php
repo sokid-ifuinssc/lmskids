@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @php
     $isEdit = $soal->exists;
@@ -12,7 +12,7 @@
 @section('page-subtitle', $isEdit ? 'Perbarui Soal Bank' : 'Simpan Soal ke Bank Soal')
 
 @section('content')
-<div style="max-width: 900px; margin: 0 auto;">
+<div style="width: 100%;">
     <div class="card card-accent">
         <div class="card-header">
             <h2>

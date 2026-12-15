@@ -2,8 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\KonfirmasiAktivasiAkun;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -14,19 +19,166 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
+        $request->merge([
+            'username' => trim((string) $request->input('username')),
+        ]);
+
         $credentials = $request->validate([
             'username' => 'required|string',
             'password' => 'required|string',
-        ], [], ['username' => 'NIM / Username', 'password' => 'Password']);
+        ], [], ['username' => 'NIM / NIK / Username', 'password' => 'Password']);
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            $user = Auth::user();
+
+            if (! $user->isAdmin()) {
+                if (! $user->isEmailVerified()) {
+                    $email = $user->email;
+                    Auth::logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+
+                    return back()->withInput($request->only('username'))
+                        ->with('warning', 'Email Anda belum dikonfirmasi. Silakan cek kotak masuk/spam email Anda dan klik link konfirmasi aktivasi.')
+                        ->with('unverified_email', $email);
+                }
+
+                if (! $user->is_active) {
+                    Auth::logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+
+                    return back()->withInput($request->only('username'))
+                        ->with('warning', 'Akun Anda sedang menunggu validasi aktivasi dari Admin. Silakan hubungi Admin.');
+                }
+            }
+
             $request->session()->regenerate();
 
             return redirect()->intended(route('home'));
         }
 
         return back()->withInput($request->only('username'))
-            ->with('error', 'NIM/Username atau password salah.');
+            ->with('error', 'NIM/NIK/Username atau password salah.');
+    }
+
+    public function showRegister()
+    {
+        return view('auth.register');
+    }
+
+    public function register(Request $request)
+    {
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+            'nik' => preg_replace('/\s+/', '', (string) $request->input('nik')),
+            'no_hp' => preg_replace('/[\s\-]+/', '', (string) $request->input('no_hp')),
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
+
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'nik' => ['required', 'string', 'regex:/^[0-9]{8,20}$/', 'unique:users,nik', 'unique:users,username'],
+            'no_hp' => ['required', 'string', 'regex:/^[0-9]{9,15}$/'],
+            'email' => 'required|email:rfc|max:255|unique:users,email',
+        ], [
+            'nik.regex' => 'NIK harus berupa angka 8–20 digit.',
+            'nik.unique' => 'NIK ini sudah terdaftar.',
+            'no_hp.regex' => 'Nomor HP harus berupa angka 9–15 digit (contoh: 081234567890).',
+            'email.unique' => 'Email ini sudah terdaftar.',
+        ], [
+            'name' => 'Nama lengkap',
+            'nik' => 'NIK',
+            'no_hp' => 'Nomor HP',
+            'email' => 'Email',
+        ]);
+
+        $user = User::create([
+            'username' => $data['nik'],
+            'nik' => $data['nik'],
+            'name' => $data['name'],
+            'no_hp' => $data['no_hp'],
+            'email' => $data['email'],
+            'password' => $data['no_hp'],
+            'role' => 'mahasiswa',
+            'kelas_id' => null,
+            'email_verified_at' => null,
+            'is_active' => false,
+            'activation_token' => Str::random(64),
+        ]);
+
+        $mailSent = true;
+        try {
+            Mail::to($user->email)->send(new KonfirmasiAktivasiAkun($user));
+        } catch (\Throwable $e) {
+            $mailSent = false;
+            Log::error('Gagal mengirim email konfirmasi aktivasi akun', [
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        if ($mailSent) {
+            return redirect()->route('login')->with(
+                'success',
+                "Pendaftaran berhasil! Link konfirmasi aktivasi telah dikirim ke {$user->email}. Silakan konfirmasi email Anda, lalu tunggu validasi akun & alokasi kelas oleh Admin. Login menggunakan NIK sebagai username dan No. HP sebagai password."
+            );
+        }
+
+        return redirect()->route('login')
+            ->with('warning', 'Pendaftaran berhasil tersimpan, tetapi pengiriman email konfirmasi gagal. Silakan coba kirim ulang atau hubungi Admin untuk validasi akun.')
+            ->with('unverified_email', $user->email);
+    }
+
+    public function verifyEmail(string $token)
+    {
+        $user = User::where('activation_token', $token)->first();
+        if (! $user) {
+            return redirect()->route('login')
+                ->with('error', 'Link konfirmasi email tidak valid atau sudah digunakan.');
+        }
+
+        $user->email_verified_at = now();
+        $user->activation_token = null;
+        $user->save();
+
+        if ($user->is_active) {
+            return redirect()->route('login')
+                ->with('success', 'Email berhasil dikonfirmasi dan akun Anda sudah aktif. Silakan login menggunakan NIK dan Nomor HP Anda.');
+        }
+
+        return redirect()->route('login')
+            ->with('success', 'Email berhasil dikonfirmasi! Akun Anda kini menunggu validasi aktivasi dan alokasi kelas oleh Admin.');
+    }
+
+    public function resendVerification(Request $request)
+    {
+        $data = $request->validate([
+            'email' => 'required|email:rfc',
+        ], [], ['email' => 'Email']);
+
+        $email = strtolower(trim($data['email']));
+        $user = User::where('email', $email)->whereNull('email_verified_at')->first();
+
+        if ($user) {
+            if (empty($user->activation_token)) {
+                $user->activation_token = Str::random(64);
+                $user->save();
+            }
+
+            try {
+                Mail::to($user->email)->send(new KonfirmasiAktivasiAkun($user));
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengirim ulang email konfirmasi aktivasi akun', [
+                    'user_id' => $user->id,
+                    'email' => $user->email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return back()->with('success', 'Jika email terdaftar dan belum terverifikasi, link konfirmasi aktivasi telah dikirim ulang.');
     }
 
     public function logout(Request $request)

@@ -3,26 +3,68 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\AkunDiaktifkanAdmin;
 use App\Models\Kelas;
 use App\Models\User;
 use App\Services\ExcelService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 
 class MahasiswaController extends Controller
 {
+    private function filteredQuery(Request $request): Builder
+    {
+        return User::mahasiswa()->with('kelas')
+            ->when($request->kelas === 'none', fn ($q) => $q->whereNull('kelas_id'))
+            ->when($request->filled('kelas') && $request->kelas !== 'none', fn ($q) => $q->where('kelas_id', $request->kelas))
+            ->when($request->status === 'pending', fn ($q) => $q->where('is_active', false))
+            ->when($request->status === 'aktif', fn ($q) => $q->where('is_active', true))
+            ->when($request->status === 'unverified', fn ($q) => $q->whereNotNull('email')->whereNull('email_verified_at'))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $s = $request->q;
+                $q->where(fn ($w) => $w
+                    ->where('username', 'like', "%$s%")
+                    ->orWhere('name', 'like', "%$s%")
+                    ->orWhere('nik', 'like', "%$s%")
+                    ->orWhere('no_hp', 'like', "%$s%")
+                    ->orWhere('email', 'like', "%$s%"));
+            });
+    }
+
+    private function notifyActivated(User $mahasiswa): void
+    {
+        if (! $mahasiswa->email) {
+            return;
+        }
+        try {
+            Mail::to($mahasiswa->email)->send(new AkunDiaktifkanAdmin($mahasiswa->load('kelas')));
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim email aktivasi admin', [
+                'user_id' => $mahasiswa->id,
+                'email' => $mahasiswa->email,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
     public function index(Request $request)
     {
         $kelasList = Kelas::withCount('mahasiswa')->orderBy('nama')->get();
+        $pendingCount = User::mahasiswa()->where('is_active', false)->count();
+        $tanpaKelasCount = User::mahasiswa()->whereNull('kelas_id')->count();
 
-        $mahasiswa = User::mahasiswa()->with('kelas')
-            ->when($request->kelas, fn ($q, $k) => $q->where('kelas_id', $k))
-            ->when($request->q, fn ($q, $s) => $q->where(fn ($w) => $w->where('username', 'like', "%$s%")->orWhere('name', 'like', "%$s%")))
-            ->orderBy('kelas_id')->orderBy('username')
+        $mahasiswa = $this->filteredQuery($request)
+            ->orderBy('is_active')
+            ->orderByRaw('kelas_id IS NULL DESC')
+            ->orderBy('kelas_id')
+            ->orderBy('username')
             ->paginate(15)->withQueryString();
 
-        return view('admin.mahasiswa.index', compact('mahasiswa', 'kelasList'));
+        return view('admin.mahasiswa.index', compact('mahasiswa', 'kelasList', 'pendingCount', 'tanpaKelasCount'));
     }
 
     public function store(Request $request)
@@ -32,10 +74,19 @@ class MahasiswaController extends Controller
             'name' => 'required|string|max:255',
             'password' => 'required|string|min:4',
             'kelas' => 'required|string|max:50',
-        ], [], ['username' => 'NIM', 'name' => 'Nama', 'kelas' => 'Kelas']);
+            'nik' => 'nullable|string|max:30|unique:users,nik',
+            'no_hp' => 'nullable|string|max:25',
+            'email' => 'nullable|email:rfc|max:255|unique:users,email',
+        ], [], ['username' => 'NIM', 'name' => 'Nama', 'kelas' => 'Kelas', 'nik' => 'NIK', 'no_hp' => 'No. HP', 'email' => 'Email']);
 
         User::create([
             'username' => trim($data['username']),
+            'nik' => ! empty($data['nik']) ? trim($data['nik']) : null,
+            'no_hp' => ! empty($data['no_hp']) ? trim($data['no_hp']) : null,
+            'email' => ! empty($data['email']) ? strtolower(trim($data['email'])) : null,
+            'email_verified_at' => ! empty($data['email']) ? now() : null,
+            'is_active' => true,
+            'activated_at' => now(),
             'name' => $data['name'],
             'password' => $data['password'],
             'role' => 'mahasiswa',
@@ -61,19 +112,73 @@ class MahasiswaController extends Controller
         $data = $request->validate([
             'username' => ['required', 'string', 'max:50', Rule::unique('users', 'username')->ignore($mahasiswa->id)],
             'name' => 'required|string|max:255',
+            'nik' => ['nullable', 'string', 'max:30', Rule::unique('users', 'nik')->ignore($mahasiswa->id)],
+            'no_hp' => 'nullable|string|max:25',
+            'email' => ['nullable', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($mahasiswa->id)],
             'password' => 'nullable|string|min:4',
-            'kelas' => 'required|string|max:50',
-        ], [], ['username' => 'NIM', 'name' => 'Nama', 'kelas' => 'Kelas']);
+            'kelas' => 'nullable|string|max:50',
+            'is_active' => 'nullable|boolean',
+        ], [], ['username' => 'NIM / NIK', 'name' => 'Nama', 'kelas' => 'Kelas', 'nik' => 'NIK', 'no_hp' => 'No. HP', 'email' => 'Email']);
 
+        $wasActive = (bool) $mahasiswa->is_active;
         $mahasiswa->username = trim($data['username']);
         $mahasiswa->name = $data['name'];
-        $mahasiswa->kelas_id = Kelas::findOrCreateByName($data['kelas'])->id;
+        $mahasiswa->nik = ! empty($data['nik']) ? trim($data['nik']) : null;
+        $mahasiswa->no_hp = ! empty($data['no_hp']) ? trim($data['no_hp']) : null;
+        $mahasiswa->email = ! empty($data['email']) ? strtolower(trim($data['email'])) : null;
+        $mahasiswa->kelas_id = ! empty(trim((string) ($data['kelas'] ?? '')))
+            ? Kelas::findOrCreateByName($data['kelas'])->id
+            : null;
+        $mahasiswa->is_active = $request->boolean('is_active');
+        if ($mahasiswa->is_active && ! $mahasiswa->activated_at) {
+            $mahasiswa->activated_at = now();
+        }
         if (! empty($data['password'])) {
             $mahasiswa->password = $data['password'];
         }
         $mahasiswa->save();
 
+        if (! $wasActive && $mahasiswa->is_active) {
+            $this->notifyActivated($mahasiswa);
+        }
+
         return redirect()->route('admin.mahasiswa.index')->with('success', 'Data mahasiswa diperbarui.');
+    }
+
+    public function aktivasi(Request $request, User $mahasiswa)
+    {
+        abort_if($mahasiswa->isAdmin(), 404);
+
+        $data = $request->validate([
+            'is_active' => 'required|boolean',
+            'kelas' => 'nullable|string|max:50',
+            'force_verify_email' => 'nullable|boolean',
+        ], [], ['kelas' => 'Kelas']);
+
+        $wasActive = (bool) $mahasiswa->is_active;
+        $mahasiswa->is_active = $request->boolean('is_active');
+
+        if ($mahasiswa->is_active && ! $mahasiswa->activated_at) {
+            $mahasiswa->activated_at = now();
+        }
+        if ($request->boolean('force_verify_email') && ! $mahasiswa->email_verified_at) {
+            $mahasiswa->email_verified_at = now();
+            $mahasiswa->activation_token = null;
+        }
+        if (! empty(trim((string) ($data['kelas'] ?? '')))) {
+            $mahasiswa->kelas_id = Kelas::findOrCreateByName($data['kelas'])->id;
+        }
+        $mahasiswa->save();
+
+        if (! $wasActive && $mahasiswa->is_active) {
+            $this->notifyActivated($mahasiswa);
+        }
+
+        $msg = $mahasiswa->is_active
+            ? "Akun {$mahasiswa->name} berhasil divalidasi & diaktifkan."
+            : "Akun {$mahasiswa->name} dinonaktifkan.";
+
+        return back()->with('success', $msg);
     }
 
     public function destroy(User $mahasiswa)
@@ -87,15 +192,7 @@ class MahasiswaController extends Controller
     public function bulkDestroy(Request $request)
     {
         if ($request->boolean('all')) {
-            $query = User::mahasiswa();
-            if ($request->filled('kelas')) {
-                $query->where('kelas_id', $request->kelas);
-            }
-            if ($request->filled('q')) {
-                $s = $request->q;
-                $query->where(fn ($w) => $w->where('username', 'like', "%$s%")->orWhere('name', 'like', "%$s%"));
-            }
-            $n = $query->delete();
+            $n = $this->filteredQuery($request)->delete();
 
             return back()->with('success', "$n mahasiswa berhasil dihapus.");
         }
@@ -120,14 +217,21 @@ class MahasiswaController extends Controller
 
     public function export(Request $request, ExcelService $excel)
     {
-        $rows = User::mahasiswa()->with('kelas')
-            ->when($request->kelas, fn ($q, $k) => $q->where('kelas_id', $k))
+        $rows = $this->filteredQuery($request)
             ->orderBy('kelas_id')->orderBy('username')->get()
             ->values()
-            ->map(fn ($m, $i) => [$i + 1, $m->username, $m->name, $m->kelas?->nama])
+            ->map(fn ($m, $i) => [
+                $i + 1,
+                $m->username,
+                $m->name,
+                $m->no_hp ?? '-',
+                $m->email ?? '-',
+                $m->kelas?->nama ?? 'Belum Dialokasikan',
+                $m->is_active ? 'Aktif' : 'Menunggu Validasi',
+            ])
             ->all();
 
-        return $excel->download('data_mahasiswa.xlsx', ['No', 'NIM', 'Nama', 'Kelas'], $rows, 'Mahasiswa');
+        return $excel->download('data_mahasiswa.xlsx', ['No', 'NIM/NIK', 'Nama', 'No HP', 'Email', 'Kelas', 'Status Akun'], $rows, 'Mahasiswa');
     }
 
     public function import(Request $request, ExcelService $excel)
@@ -202,6 +306,7 @@ class MahasiswaController extends Controller
                         'password' => $hashedPassword,
                         'role' => 'mahasiswa',
                         'kelas_id' => $kelas->id,
+                        'is_active' => true,
                     ]);
                     $existingUsers->put($nim, $newUser);
                     $baru++;

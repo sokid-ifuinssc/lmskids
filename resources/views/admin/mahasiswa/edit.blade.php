@@ -7,7 +7,7 @@
 @section('page-subtitle', $mhs->name . ' (' . $mhs->username . ')')
 
 @section('content')
-<div style="max-width: 600px; margin: 0 auto;">
+<div style="max-width: 820px; margin: 0 auto;">
     <div class="card card-accent">
         <div class="card-header">
             <h2>
@@ -24,9 +24,28 @@
                 @method('PUT')
 
                 <div class="form-group">
-                    <label for="username" class="form-label">NIM (Username) <span class="req">*</span></label>
+                    <label for="username" class="form-label">NIM / NIK (Username Login) <span class="req">*</span></label>
                     <input type="text" name="username" id="username" class="form-control @error('username') is-invalid @enderror" value="{{ old('username', $mhs->username) }}" required>
                     @error('username') <div class="invalid">{{ $message }}</div> @enderror
+                </div>
+
+                <div class="grid grid-2" style="gap: 1rem;">
+                    <div class="form-group">
+                        <label for="nik" class="form-label">NIK</label>
+                        <input type="text" name="nik" id="nik" class="form-control @error('nik') is-invalid @enderror" value="{{ old('nik', $mhs->nik) }}" placeholder="Opsional">
+                        @error('nik') <div class="invalid">{{ $message }}</div> @enderror
+                    </div>
+                    <div class="form-group">
+                        <label for="no_hp" class="form-label">Nomor HP</label>
+                        <input type="text" name="no_hp" id="no_hp" class="form-control @error('no_hp') is-invalid @enderror" value="{{ old('no_hp', $mhs->no_hp) }}" placeholder="Opsional">
+                        @error('no_hp') <div class="invalid">{{ $message }}</div> @enderror
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="email" class="form-label">Alamat Email</label>
+                    <input type="email" name="email" id="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $mhs->email) }}" placeholder="Opsional">
+                    @error('email') <div class="invalid">{{ $message }}</div> @enderror
                 </div>
 
                 <div class="form-group">
@@ -36,9 +55,9 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="kelas" class="form-label">Kelas / Semester <span class="req">*</span></label>
+                    <label for="kelas" class="form-label">Kelas / Semester</label>
                     <input type="text" name="kelas" id="kelas" class="form-control @error('kelas') is-invalid @enderror"
-                           list="listKelasEdit" value="{{ old('kelas', $mhs->kelas?->nama) }}" required>
+                           list="listKelasEdit" value="{{ old('kelas', $mhs->kelas?->nama) }}" placeholder="Kosongkan jika belum dialokasikan">
                     <datalist id="listKelasEdit">
                         @foreach($kelasList as $k)
                             <option value="{{ $k->nama }}">
@@ -52,6 +71,13 @@
                     <input type="password" name="password" id="password" class="form-control @error('password') is-invalid @enderror" placeholder="Kosongkan jika tidak ingin mengubah password">
                     <div class="form-hint">Isi jika mahasiswa lupa kata sandi akunnya.</div>
                     @error('password') <div class="invalid">{{ $message }}</div> @enderror
+                </div>
+
+                <div class="form-group">
+                    <label class="check">
+                        <input type="checkbox" name="is_active" value="1" {{ old('is_active', $mhs->is_active) ? 'checked' : '' }}>
+                        <span style="font-weight: 600;">Akun Aktif / Tervalidasi Admin</span>
+                    </label>
                 </div>
 
                 <div style="margin-top: 2rem; display: flex; gap: 0.75rem;">

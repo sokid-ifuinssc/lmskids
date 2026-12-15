@@ -9,7 +9,13 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::post('/kirim-ulang-aktivasi', [AuthController::class, 'resendVerification'])
+        ->name('email.resend')->middleware('throttle:5,1');
 });
+
+Route::get('/aktivasi-email/{token}', [AuthController::class, 'verifyEmail'])->name('email.verify');
 
 Route::middleware('auth')->group(function () {
     Route::get('/', function () {
@@ -27,6 +33,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
 
         // Mahasiswa
+        Route::patch('mahasiswa/{mahasiswa}/aktivasi', [Admin\MahasiswaController::class, 'aktivasi'])->name('mahasiswa.aktivasi');
         Route::get('mahasiswa/template', [Admin\MahasiswaController::class, 'template'])->name('mahasiswa.template');
         Route::get('mahasiswa/export', [Admin\MahasiswaController::class, 'export'])->name('mahasiswa.export');
         Route::get('mahasiswa/import', fn () => redirect()->route('admin.mahasiswa.index'));

@@ -1,4 +1,4 @@
-﻿@extends('layouts.ujian')
+@extends('layouts.ujian')
 
 @section('title', 'Mengerjakan Ujian: ' . $ujian->judul)
 
@@ -33,7 +33,7 @@
     </header>
 
     <!-- Main Workspace -->
-    <main style="padding: 1.25rem; max-width: 1300px; margin: 0 auto; width: 100%; flex: 1;">
+    <main style="padding: 1.25rem; width: 100%; flex: 1;">
         <div class="exam-grid" style="display: grid; grid-template-columns: 1fr 320px; gap: 1.25rem; align-items: start;">
 
             <!-- Left: Question Area -->

@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    LMS Ujian — Design System
    Putih bersih dengan aksen hijau lembut, ramah HP & desktop
    ========================================================= */
@@ -177,7 +177,7 @@ small, .text-sm { font-size: .82rem; }
     width: 38px; height: 38px; border-radius: var(--radius-sm);
     font-size: 1.2rem; color: var(--gray-700); cursor: pointer;
 }
-.content { padding: 1.5rem; flex: 1; width: 100%; max-width: 1280px; }
+.content { padding: 1.5rem; flex: 1; width: 100%; max-width: none; }
 .backdrop { display: none; }
 
 /* ---------- Card ---------- */
@@ -471,7 +471,7 @@ dialog.modal[open] { animation: pop .18s ease; }
     background: #fff; border-bottom: 1px solid var(--gray-200);
     box-shadow: var(--shadow-sm);
 }
-.exam-top-inner { max-width: 1180px; margin: 0 auto; padding: .65rem 1rem; display: flex; align-items: center; gap: .8rem; }
+.exam-top-inner { max-width: none; margin: 0 auto; padding: .65rem 1.25rem; display: flex; align-items: center; gap: .8rem; }
 .exam-title { flex: 1; min-width: 0; }
 .exam-title .t { font-weight: 700; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .exam-title .s { font-size: .74rem; color: var(--gray-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -489,7 +489,7 @@ dialog.modal[open] { animation: pop .18s ease; }
 .progress { height: 4px; background: var(--gray-200); }
 .progress > div { height: 100%; background: var(--green-500); transition: width .3s; }
 
-.exam-wrap { max-width: 1180px; margin: 0 auto; padding: 1.25rem 1rem 6rem; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 1.25rem; align-items: start; }
+.exam-wrap { max-width: none; margin: 0 auto; padding: 1.25rem 1.25rem 6rem; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 1.25rem; align-items: start; }
 .question-card { background: #fff; border: 1px solid var(--gray-200); border-radius: var(--radius-lg); padding: 1.4rem; box-shadow: var(--shadow-sm); }
 .question-card .qhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: .5rem; }
 .question-card .qno { font-weight: 700; color: var(--green-800); }
@@ -584,6 +584,7 @@ dialog.modal[open] { animation: pop .18s ease; }
     .topbar { padding: 0 .75rem; }
     .clock { display: none; }
     .card-header, .card-body { padding: .95rem; }
+    .card-header > div, .card-header form { width: 100%; }
     .grid-4 { grid-template-columns: 1fr 1fr; gap: .6rem; }
     .stat { padding: .8rem; gap: .6rem; }
     .stat-icon { width: 38px; height: 38px; font-size: 1.05rem; }

@@ -12,14 +12,25 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
-    protected $fillable = ['username', 'name', 'role', 'kelas_id', 'password'];
+    protected $fillable = [
+        'username', 'nik', 'no_hp', 'email', 'email_verified_at',
+        'is_active', 'activation_token', 'activated_at',
+        'name', 'role', 'kelas_id', 'password',
+    ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
+    protected $hidden = ['password', 'remember_token', 'activation_token'];
 
     protected function casts(): array
     {
         return [
             'password' => 'hashed',
+            'email_verified_at' => 'datetime',
+            'is_active' => 'boolean',
+            'activated_at' => 'datetime',
         ];
     }
 
@@ -31,6 +42,11 @@ class User extends Authenticatable
     public function isMahasiswa(): bool
     {
         return $this->role === 'mahasiswa';
+    }
+
+    public function isEmailVerified(): bool
+    {
+        return $this->email === null || $this->email_verified_at !== null;
     }
 
     public function kelas(): BelongsTo

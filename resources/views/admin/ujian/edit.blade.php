@@ -7,7 +7,7 @@
 @section('page-subtitle', $ujian->judul . ' (' . $ujian->kode . ')')
 
 @section('content')
-<div style="max-width: 900px; margin: 0 auto;">
+<div style="width: 100%;">
     <div class="card card-accent">
         <div class="card-header">
             <h2>

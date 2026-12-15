@@ -1,4 +1,4 @@
-﻿@extends('layouts.auth')
+@extends('layouts.auth')
 
 @section('title', 'Masuk ke Sistem Ujian')
 
@@ -7,6 +7,30 @@
         <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0 0 0.35rem; color: #1e293b;">Selamat Datang</h2>
         <p style="font-size: 0.85rem; color: #64748b; margin: 0;">Silakan masukkan NIM atau Username dan Kata Sandi</p>
     </div>
+
+    @if(session('success'))
+        <div class="alert alert-success" style="margin-bottom: 1.15rem;">
+            <i class="ri-checkbox-circle-fill"></i>
+            <div>{{ session('success') }}</div>
+        </div>
+    @endif
+
+    @if(session('warning'))
+        <div class="alert alert-warn" style="margin-bottom: 1.15rem;">
+            <i class="ri-alert-fill"></i>
+            <div>{{ session('warning') }}</div>
+        </div>
+    @endif
+
+    @if(session('unverified_email'))
+        <form action="{{ route('email.resend') }}" method="POST" style="margin-bottom: 1.15rem; text-align: center;">
+            @csrf
+            <input type="hidden" name="email" value="{{ session('unverified_email') }}">
+            <button type="submit" class="btn btn-outline btn-sm btn-block">
+                <i class="ri-mail-send-line"></i> Kirim Ulang Email Konfirmasi ({{ session('unverified_email') }})
+            </button>
+        </form>
+    @endif
 
     @if(session('error'))
         <div class="alert alert-error" style="margin-bottom: 1.25rem;">
@@ -20,7 +44,7 @@
 
         <div class="form-group">
             <label for="username" class="form-label">
-                NIM / NIP / Username <span class="req">*</span>
+                NIM / NIK / Username <span class="req">*</span>
             </label>
             <div style="position: relative;">
                 <input type="text"
@@ -28,7 +52,7 @@
                        id="username"
                        class="form-control @error('username') is-invalid @enderror"
                        value="{{ old('username') }}"
-                       placeholder="Contoh: 2530801036 atau admin"
+                       placeholder="Masukkan NIM, NIK, atau Username"
                        required
                        autofocus
                        style="padding-left: 2.4rem;">
@@ -48,7 +72,7 @@
                        name="password"
                        id="password"
                        class="form-control @error('password') is-invalid @enderror"
-                       placeholder="Masukkan kata sandi..."
+                       placeholder="Kata sandi atau Nomor HP..."
                        required
                        style="padding-left: 2.4rem; padding-right: 2.5rem;">
                 <i class="ri-lock-password-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
@@ -76,6 +100,11 @@
             <span>Masuk ke Akun</span>
         </button>
     </form>
+
+    <div style="margin-top: 1.25rem; text-align: center; font-size: 0.84rem; color: #64748b;">
+        Belum punya akun?
+        <a href="{{ route('register') }}" style="font-weight: 600; color: #7a1a2e;">Daftar Pengguna Baru</a>
+    </div>
 
     <script>
         function togglePassword() {

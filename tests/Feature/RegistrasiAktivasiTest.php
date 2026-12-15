@@ -1,0 +1,217 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\AkunDiaktifkanAdmin;
+use App\Mail\KonfirmasiAktivasiAkun;
+use App\Models\Kelas;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class RegistrasiAktivasiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_user_can_register_with_nik_and_no_hp_and_receives_confirmation_email(): void
+    {
+        Mail::fake();
+
+        $response = $this->post('/register', [
+            'name' => 'Siti Aminah',
+            'nik' => '3201012345670001',
+            'no_hp' => '081234567890',
+            'email' => 'siti@example.com',
+        ]);
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('success');
+
+        $user = User::where('nik', '3201012345670001')->firstOrFail();
+        $this->assertSame('3201012345670001', $user->username);
+        $this->assertSame('081234567890', $user->no_hp);
+        $this->assertSame('siti@example.com', $user->email);
+        $this->assertSame('mahasiswa', $user->role);
+        $this->assertNull($user->kelas_id);
+        $this->assertFalse($user->is_active);
+        $this->assertNull($user->email_verified_at);
+        $this->assertNotEmpty($user->activation_token);
+        $this->assertTrue(Hash::check('081234567890', $user->password));
+
+        Mail::assertSent(KonfirmasiAktivasiAkun::class, function (KonfirmasiAktivasiAkun $mail) use ($user) {
+            return $mail->hasTo('siti@example.com') && $mail->user->id === $user->id;
+        });
+    }
+
+    public function test_registered_user_cannot_login_before_email_confirmation_and_admin_validation(): void
+    {
+        Mail::fake();
+
+        $this->post('/register', [
+            'name' => 'Budi Santoso',
+            'nik' => '3201012345670002',
+            'no_hp' => '081298765432',
+            'email' => 'budi@example.com',
+        ]);
+
+        $user = User::where('nik', '3201012345670002')->firstOrFail();
+
+        // 1. Login sebelum konfirmasi email -> ditolak
+        $login1 = $this->post('/login', [
+            'username' => '3201012345670002',
+            'password' => '081298765432',
+        ]);
+        $login1->assertRedirect();
+        $login1->assertSessionHas('unverified_email', 'budi@example.com');
+        $this->assertGuest();
+
+        // 2. Klik link konfirmasi email
+        $verify = $this->get(route('email.verify', ['token' => $user->activation_token]));
+        $verify->assertRedirect(route('login'));
+        $verify->assertSessionHas('success');
+
+        $user->refresh();
+        $this->assertNotNull($user->email_verified_at);
+        $this->assertNull($user->activation_token);
+        $this->assertFalse($user->is_active);
+
+        // 3. Login setelah konfirmasi email, tetapi SEBELUM validasi admin -> ditolak
+        $login2 = $this->post('/login', [
+            'username' => '3201012345670002',
+            'password' => '081298765432',
+        ]);
+        $login2->assertRedirect();
+        $login2->assertSessionHas('warning');
+        $this->assertGuest();
+    }
+
+    public function test_admin_validates_activates_and_allocates_class_then_user_can_login(): void
+    {
+        Mail::fake();
+
+        $admin = User::create([
+            'username' => 'admin01',
+            'name' => 'Admin Dosen',
+            'role' => 'admin',
+            'password' => 'password',
+        ]);
+
+        $user = User::create([
+            'username' => '3201012345670003',
+            'nik' => '3201012345670003',
+            'name' => 'Dewi Lestari',
+            'no_hp' => '085611223344',
+            'email' => 'dewi@example.com',
+            'email_verified_at' => now(),
+            'is_active' => false,
+            'role' => 'mahasiswa',
+            'kelas_id' => null,
+            'password' => '085611223344',
+        ]);
+
+        // Halaman admin menampilkan status menunggu & belum dialokasikan
+        $this->actingAs($admin)->get(route('admin.mahasiswa.index'))
+            ->assertOk()
+            ->assertSee('Dewi Lestari')
+            ->assertSee('Belum Dialokasikan')
+            ->assertSee('Menunggu Validasi');
+
+        // Admin validasi aktif & alokasi kelas IF-1A
+        $this->actingAs($admin)->patch(route('admin.mahasiswa.aktivasi', $user), [
+            'is_active' => '1',
+            'kelas' => 'IF-1A',
+        ])->assertSessionHas('success');
+
+        $user->refresh();
+        $this->assertTrue($user->is_active);
+        $this->assertNotNull($user->activated_at);
+        $this->assertSame('IF-1A', $user->kelas?->nama);
+
+        Mail::assertSent(AkunDiaktifkanAdmin::class, function (AkunDiaktifkanAdmin $mail) use ($user) {
+            return $mail->hasTo('dewi@example.com') && $mail->user->id === $user->id;
+        });
+
+        // Logout admin, lalu user login menggunakan NIK + No. HP
+        $this->post('/logout');
+        $this->post('/login', [
+            'username' => '3201012345670003',
+            'password' => '085611223344',
+        ])->assertRedirect(route('home'));
+
+        $this->assertAuthenticatedAs($user);
+        $this->get(route('mhs.dashboard'))
+            ->assertOk()
+            ->assertSee('IF-1A');
+    }
+
+    public function test_existing_imported_student_without_email_still_logs_in_normally(): void
+    {
+        $kelas = Kelas::create(['nama' => 'TI-2A']);
+        $student = User::create([
+            'username' => '2530801001',
+            'name' => 'Mahasiswa Import',
+            'role' => 'mahasiswa',
+            'kelas_id' => $kelas->id,
+            'password' => '123456',
+        ]);
+
+        $this->post('/login', [
+            'username' => '2530801001',
+            'password' => '123456',
+        ])->assertRedirect(route('home'));
+
+        $this->assertAuthenticatedAs($student);
+    }
+
+    public function test_resend_email_verification_sends_new_confirmation_email(): void
+    {
+        Mail::fake();
+
+        $user = User::create([
+            'username' => '3201012345670004',
+            'nik' => '3201012345670004',
+            'name' => 'Rudi Hartono',
+            'no_hp' => '081344556677',
+            'email' => 'rudi@example.com',
+            'email_verified_at' => null,
+            'is_active' => false,
+            'activation_token' => 'token-awal-123',
+            'role' => 'mahasiswa',
+            'password' => '081344556677',
+        ]);
+
+        $this->post(route('email.resend'), ['email' => 'rudi@example.com'])
+            ->assertSessionHas('success');
+
+        Mail::assertSent(KonfirmasiAktivasiAkun::class, fn ($m) => $m->hasTo('rudi@example.com'));
+    }
+
+    public function test_deactivated_student_is_logged_out_by_middleware(): void
+    {
+        $kelas = Kelas::create(['nama' => 'TI-3A']);
+        $student = User::create([
+            'username' => '3201012345670005',
+            'nik' => '3201012345670005',
+            'name' => 'Nonaktif Test',
+            'no_hp' => '081999888777',
+            'email' => 'nonaktif@example.com',
+            'email_verified_at' => now(),
+            'is_active' => true,
+            'role' => 'mahasiswa',
+            'kelas_id' => $kelas->id,
+            'password' => '081999888777',
+        ]);
+
+        $this->actingAs($student)->get(route('mhs.dashboard'))->assertOk();
+
+        $student->update(['is_active' => false]);
+
+        $this->actingAs($student)->get(route('mhs.dashboard'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('warning');
+
+        $this->assertGuest();
+    }
+}

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
@@ -52,9 +52,15 @@
                         <i class="ri-questionnaire-line"></i>
                         <span>Kelola Soal</span>
                     </a>
+                    @php
+                        $pendingUsersCount = \App\Models\User::mahasiswa()->where('is_active', false)->count();
+                    @endphp
                     <a href="{{ route('admin.mahasiswa.index') }}" class="{{ request()->routeIs('admin.mahasiswa.*') ? 'active' : '' }}">
                         <i class="ri-group-line"></i>
-                        <span>Data Pengguna</span>
+                        <span style="flex: 1;">Data Pengguna</span>
+                        @if($pendingUsersCount > 0)
+                            <span class="badge badge-amber" style="font-size: 0.7rem;">{{ $pendingUsersCount }}</span>
+                        @endif
                     </a>
                     <a href="{{ route('admin.matakuliah.index') }}" class="{{ request()->routeIs('admin.matakuliah.*') ? 'active' : '' }}">
                         <i class="ri-book-read-line"></i>

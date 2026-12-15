@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
@@ -22,7 +22,7 @@
         }
         .auth-container {
             width: 100%;
-            max-width: 440px;
+            max-width: 480px;
         }
         .auth-brand {
             text-align: center;
@@ -42,6 +42,8 @@
             margin: 0.25rem 0 0;
         }
         .auth-card {
+            width: 100%;
+            max-width: none;
             background: #ffffff;
             border-radius: 20px;
             padding: 2.2rem;
