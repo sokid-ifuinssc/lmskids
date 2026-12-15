@@ -53,6 +53,9 @@
                 <a href="{{ route('admin.mahasiswa.export', ['kelas' => request('kelas'), 'status' => request('status'), 'q' => request('q')]) }}" class="btn btn-outline btn-sm" title="Export Excel">
                     <i class="ri-download-2-line"></i> Export
                 </a>
+                <button type="button" class="btn btn-outline btn-sm" style="color: #0369a1; border-color: #7dd3fc; background: #f0f9ff;" onclick="document.getElementById('modalLoginSebagai').showModal()" title="Pilih pengguna dan masuk sebagai pengguna tersebut">
+                    <i class="ri-user-shared-line"></i> Login Sebagai
+                </button>
                 <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('modalTambahMhs').showModal()">
                     <i class="ri-user-add-line"></i> Tambah Mahasiswa
                 </button>
@@ -171,6 +174,13 @@
                                                 title="Validasi Aktivasi &amp; Alokasi Kelas">
                                             <i class="ri-shield-check-line"></i> {{ $m->is_active ? 'Atur' : 'Validasi' }}
                                         </button>
+                                        <button type="button"
+                                                class="btn-icon"
+                                                style="color: #0284c7;"
+                                                onclick="loginSebagai('{{ route('admin.mahasiswa.impersonate', $m) }}', @js($m->name), @js($m->username))"
+                                                title="Login Sebagai {{ $m->name }}">
+                                            <i class="ri-user-shared-line"></i>
+                                        </button>
                                         <a href="{{ route('admin.mahasiswa.edit', $m) }}" class="btn-icon" title="Edit Mahasiswa">
                                             <i class="ri-edit-line" style="color: #ea580c;"></i>
                                         </a>
@@ -197,6 +207,10 @@
             </div>
         </form>
 
+        <form id="formImpersonateMhs" method="POST" style="display: none;">
+            @csrf
+        </form>
+
         @if($mahasiswa->hasPages())
             <div class="pager">
                 <div class="info">
@@ -206,6 +220,69 @@
             </div>
         @endif
     </div>
+
+    <!-- Modal Login Sebagai Pengguna -->
+    <dialog class="modal modal-lg" id="modalLoginSebagai">
+        <div class="modal-header">
+            <h3><i class="ri-user-shared-line" style="color: #0284c7;"></i> Login Sebagai Pengguna</h3>
+            <button type="button" class="btn-icon" onclick="this.closest('dialog').close()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 0.9rem;">
+                Pilih mahasiswa yang terdaftar untuk masuk langsung ke akunnya. Anda dapat kembali ke akun Admin kapan saja lewat tombol <strong>Kembali ke Admin</strong> di bagian atas halaman.
+            </p>
+
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+                <select id="impFilterKelas" class="form-select" style="width: 190px; min-height: 36px; font-size: 0.84rem;" onchange="filterLoginSebagai()">
+                    <option value="">-- Semua Kelas --</option>
+                    <option value="none">Belum Ada Kelas</option>
+                    @foreach($kelasList as $k)
+                        <option value="{{ $k->id }}">Kelas {{ $k->nama }}</option>
+                    @endforeach
+                </select>
+                <div style="position: relative; flex: 1; min-width: 210px;">
+                    <input type="text" id="impSearchInput" class="form-control" placeholder="Cari NIM, NIK, atau nama pengguna..." oninput="filterLoginSebagai()" style="min-height: 36px; padding-left: 2rem; font-size: 0.84rem;">
+                    <i class="ri-search-line" style="position: absolute; left: 0.65rem; top: 50%; transform: translateY(-50%); color: #94a3b8;"></i>
+                </div>
+            </div>
+
+            <div id="impUserList" style="max-height: 360px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff;">
+                @forelse($allMahasiswa as $u)
+                    <div class="imp-user-row"
+                         data-kelas-id="{{ $u->kelas_id ?? 'none' }}"
+                         data-search="{{ strtolower($u->username . ' ' . ($u->nik ?? '') . ' ' . $u->name . ' ' . ($u->kelas?->nama ?? '')) }}"
+                         style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.9rem; border-bottom: 1px solid #f1f5f9;">
+                        <div style="min-width: 0; flex: 1;">
+                            <div style="font-weight: 600; color: #1e293b; font-size: 0.88rem;">{{ $u->name }}</div>
+                            <div class="text-xs text-muted" style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-top: 2px;">
+                                <span class="mono" style="color: #275e43; font-weight: 600;">{{ $u->username }}</span>
+                                @if($u->kelas)
+                                    <span class="badge" style="background: #f1f5f9; color: #334155;">{{ $u->kelas->nama }}</span>
+                                @else
+                                    <span class="badge badge-amber">Belum Dialokasikan</span>
+                                @endif
+                                @if(!$u->is_active)
+                                    <span class="badge badge-red">Belum Aktif</span>
+                                @endif
+                            </div>
+                        </div>
+                        <button type="button"
+                                class="btn btn-sm btn-primary"
+                                onclick="loginSebagai('{{ route('admin.mahasiswa.impersonate', $u) }}', @js($u->name), @js($u->username))">
+                            <i class="ri-login-box-line"></i> Login
+                        </button>
+                    </div>
+                @empty
+                    <div class="text-xs text-muted" style="text-align: center; padding: 1.5rem;">
+                        Belum ada pengguna mahasiswa terdaftar.
+                    </div>
+                @endforelse
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Tutup</button>
+        </div>
+    </dialog>
 
     <!-- Modal Validasi Aktivasi & Alokasi Kelas -->
     <dialog class="modal" id="modalAktivasiMhs">
@@ -355,6 +432,25 @@
     </dialog>
 
     <script>
+        function loginSebagai(url, nama, username) {
+            if (confirm(`Login sebagai ${nama} (${username})?\n\nAnda akan masuk ke tampilan mahasiswa dan bisa kembali ke akun Admin kapan saja.`)) {
+                const form = document.getElementById('formImpersonateMhs');
+                form.action = url;
+                form.submit();
+            }
+        }
+
+        function filterLoginSebagai() {
+            const kelasVal = document.getElementById('impFilterKelas').value;
+            const q = document.getElementById('impSearchInput').value.toLowerCase().trim();
+
+            document.querySelectorAll('#impUserList .imp-user-row').forEach(row => {
+                const matchKelas = !kelasVal || row.getAttribute('data-kelas-id') === kelasVal;
+                const matchSearch = !q || row.getAttribute('data-search').includes(q);
+                row.style.display = (matchKelas && matchSearch) ? 'flex' : 'none';
+            });
+        }
+
         function bukaModalAktivasi(url, nama, username, email, noHp, kelasNama, isActive, emailVerified) {
             document.getElementById('formAktivasiMhs').action = url;
             document.getElementById('aktNama').textContent = nama;

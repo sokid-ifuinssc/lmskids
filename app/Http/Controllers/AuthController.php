@@ -181,6 +181,19 @@ class AuthController extends Controller
         return back()->with('success', 'Jika email terdaftar dan belum terverifikasi, link konfirmasi aktivasi telah dikirim ulang.');
     }
 
+    public function leaveImpersonate(Request $request)
+    {
+        $adminId = $request->session()->pull('impersonator_id');
+        $admin = $adminId ? User::where('id', $adminId)->where('role', 'admin')->first() : null;
+        abort_unless($admin, 403);
+
+        Auth::login($admin);
+        $request->session()->regenerate();
+
+        return redirect()->route('admin.mahasiswa.index')
+            ->with('success', "Kembali masuk sebagai Admin ({$admin->name}).");
+    }
+
     public function logout(Request $request)
     {
         Auth::logout();

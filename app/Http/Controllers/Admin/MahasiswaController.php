@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\ExcelService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -64,7 +65,25 @@ class MahasiswaController extends Controller
             ->orderBy('username')
             ->paginate(15)->withQueryString();
 
-        return view('admin.mahasiswa.index', compact('mahasiswa', 'kelasList', 'pendingCount', 'tanpaKelasCount'));
+        $allMahasiswa = User::mahasiswa()->with('kelas')
+            ->orderBy('kelas_id')
+            ->orderBy('username')
+            ->get(['id', 'username', 'nik', 'name', 'kelas_id', 'is_active']);
+
+        return view('admin.mahasiswa.index', compact('mahasiswa', 'allMahasiswa', 'kelasList', 'pendingCount', 'tanpaKelasCount'));
+    }
+
+    public function impersonate(Request $request, User $mahasiswa)
+    {
+        abort_if($mahasiswa->isAdmin(), 403, 'Tidak dapat login sebagai akun admin lain.');
+
+        $admin = $request->user();
+        $request->session()->put('impersonator_id', $admin->id);
+        Auth::login($mahasiswa);
+        $request->session()->regenerate();
+
+        return redirect()->route('mhs.dashboard')
+            ->with('success', "Anda sedang masuk sebagai {$mahasiswa->name} ({$mahasiswa->username}). Klik 'Kembali ke Admin' di bagian atas untuk kembali.");
     }
 
     public function store(Request $request)

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
@@ -169,6 +169,20 @@
     @stack('styles')
 </head>
 <body>
+    @if(session('impersonator_id'))
+        <div class="no-print" style="background: linear-gradient(90deg, #0c4a6e, #0369a1); color: #ffffff; padding: 0.45rem 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: 0.82rem; z-index: 60;">
+            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                <i class="ri-user-shared-fill" style="color: #7dd3fc;"></i>
+                <span>Mode Admin: Sedang login sebagai <strong>{{ auth()->user()->name }}</strong> (<span class="mono">{{ auth()->user()->username }}</span>)</span>
+            </div>
+            <form action="{{ route('impersonate.leave') }}" method="POST" style="margin: 0;">
+                @csrf
+                <button type="submit" class="btn btn-sm" style="background: #ffffff; color: #0c4a6e; font-weight: 700; min-height: 28px; padding: 0.2rem 0.7rem;">
+                    <i class="ri-arrow-go-back-line"></i> Kembali ke Admin
+                </button>
+            </form>
+        </div>
+    @endif
     @yield('content')
 
     @stack('scripts')

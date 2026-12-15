@@ -25,6 +25,7 @@ Route::middleware('auth')->group(function () {
     })->name('home');
 
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::post('/kembali-ke-admin', [AuthController::class, 'leaveImpersonate'])->name('impersonate.leave');
     Route::get('/profil', [ProfilController::class, 'edit'])->name('profil');
     Route::put('/profil', [ProfilController::class, 'update'])->name('profil.update');
 
@@ -34,6 +35,7 @@ Route::middleware('auth')->group(function () {
 
         // Mahasiswa
         Route::patch('mahasiswa/{mahasiswa}/aktivasi', [Admin\MahasiswaController::class, 'aktivasi'])->name('mahasiswa.aktivasi');
+        Route::post('mahasiswa/{mahasiswa}/login-sebagai', [Admin\MahasiswaController::class, 'impersonate'])->name('mahasiswa.impersonate');
         Route::get('mahasiswa/template', [Admin\MahasiswaController::class, 'template'])->name('mahasiswa.template');
         Route::get('mahasiswa/export', [Admin\MahasiswaController::class, 'export'])->name('mahasiswa.export');
         Route::get('mahasiswa/import', fn () => redirect()->route('admin.mahasiswa.index'));

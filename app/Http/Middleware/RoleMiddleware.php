@@ -12,7 +12,7 @@ class RoleMiddleware
     public function handle(Request $request, Closure $next, string $role): Response
     {
         $user = $request->user();
-        if ($user && $user->isMahasiswa() && ! $user->is_active) {
+        if ($user && $user->isMahasiswa() && ! $user->is_active && ! $request->session()->has('impersonator_id')) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

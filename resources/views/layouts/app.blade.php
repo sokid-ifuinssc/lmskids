@@ -112,6 +112,21 @@
 
         <!-- Main Content Area -->
         <div class="main">
+            @if(session('impersonator_id'))
+                <div class="no-print" style="background: linear-gradient(90deg, #0c4a6e, #0369a1); color: #ffffff; padding: 0.55rem 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: 0.84rem; z-index: 60;">
+                    <div style="display: flex; align-items: center; gap: 0.45rem;">
+                        <i class="ri-user-shared-fill" style="font-size: 1.05rem; color: #7dd3fc;"></i>
+                        <span>Mode Admin: Sedang login sebagai <strong>{{ auth()->user()->name }}</strong> (<span class="mono">{{ auth()->user()->username }}</span>)</span>
+                    </div>
+                    <form action="{{ route('impersonate.leave') }}" method="POST" style="margin: 0;">
+                        @csrf
+                        <button type="submit" class="btn btn-sm" style="background: #ffffff; color: #0c4a6e; font-weight: 700; min-height: 30px; padding: 0.25rem 0.75rem;">
+                            <i class="ri-arrow-go-back-line"></i> Kembali ke Admin
+                        </button>
+                    </form>
+                </div>
+            @endif
+
             <!-- Topbar with Title & Live Clock -->
             <header class="topbar">
                 <button class="menu-toggle" id="menuToggle" onclick="toggleSidebar()" aria-label="Toggle Menu">
