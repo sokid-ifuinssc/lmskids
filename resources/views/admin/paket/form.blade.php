@@ -2,7 +2,7 @@
 
 @section('title', $paket->exists ? 'Edit Paket Tes' : 'Tambah Paket Tes')
 @section('page-title', $paket->exists ? 'Edit Paket Tes' : 'Tambah Paket Tes')
-@section('page-subtitle', 'Paket CPNS & Kepemiluan')
+@section('page-subtitle', 'Paket Latihan CAT ASN, Kepemiluan, & Lainnya')
 
 @section('content')
 <div class="card card-accent">
@@ -12,10 +12,13 @@
             @if($paket->exists) @method('PUT') @endif
             <div class="grid grid-2" style="gap: 1.25rem;">
                 <div class="form-group mb-0">
-                    <label for="kategori" class="form-label">Jenis Tes <span class="req">*</span></label>
-                    <select name="kategori" id="kategori" class="form-select" onchange="aturAmbang(this.value === 'cpns')">
-                        <option value="cpns" {{ old('kategori', $paket->kategori) === 'cpns' ? 'selected' : '' }}>CPNS (jumlah skor, ambang per subtes)</option>
-                        <option value="kepemiluan" {{ old('kategori', $paket->kategori) === 'kepemiluan' ? 'selected' : '' }}>Kepemiluan (skala 0-100)</option>
+                    <label for="kategori" class="form-label">Kategori Latihan <span class="req">*</span></label>
+                    <select name="kategori" id="kategori" class="form-select" onchange="aturAmbang(this.options[this.selectedIndex].dataset.skd === '1')">
+                        @foreach($kategoriList as $kat)
+                            <option value="{{ $kat->slug }}" data-skd="{{ $kat->isSkdCpns() ? '1' : '0' }}" {{ old('kategori', $paket->kategori) === $kat->slug ? 'selected' : '' }}>
+                                {{ $kat->nama }} ({{ $kat->isSkdCpns() ? 'ambang per subtes' : 'skala 0-100' }})
+                            </option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="form-group mb-0">
@@ -33,7 +36,7 @@
             </div>
             <div class="form-group" style="margin-top: 1.25rem;">
                 <label class="form-label">Subtes / Topik <span class="req">*</span></label>
-                @include('admin.paket._aturan', ['aturan' => old('aturan', $paket->aturan ?? []), 'pakaiAmbang' => old('kategori', $paket->kategori) === 'cpns'])
+                @include('admin.paket._aturan', ['aturan' => old('aturan', $paket->aturan ?? []), 'pakaiAmbang' => \App\Support\JenisTes::isSkdCpns(old('kategori', $paket->kategori))])
             </div>
             <div style="display: flex; gap: 0.75rem;">
                 <button type="submit" class="btn btn-primary"><i class="ri-save-line"></i> Simpan Paket</button>

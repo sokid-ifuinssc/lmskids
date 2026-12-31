@@ -14,19 +14,23 @@ class HasilController extends Controller
     {
         $user = auth()->user()->load('kelas');
 
-        // Mata kuliah yang memiliki ujian untuk kelas atau peserta khusus mahasiswa
-        $mkList = MataKuliah::kategori(JenisTes::KULIAH)->whereHas('ujian', fn ($q) => $q->untukMahasiswa($user))
-            ->orderBy('nama')->get();
+        if ($user->isMahasiswaKampus()) {
+            // Mata kuliah yang memiliki ujian untuk kelas atau peserta khusus mahasiswa
+            $mkList = MataKuliah::kategori(JenisTes::KULIAH)->whereHas('ujian', fn ($q) => $q->untukMahasiswa($user))
+                ->orderBy('nama')->get();
 
-        $rekap = $mkList->map(function ($mk) use ($legger, $user) {
-            $data = $legger->build($mk->id, $user->kelas_id, $user->id);
+            $rekap = $mkList->map(function ($mk) use ($legger, $user) {
+                $data = $legger->build($mk->id, $user->kelas_id, $user->id);
 
-            return [
-                'mk' => $mk,
-                'ujian' => $data['ujian'],
-                'nilai' => $data['rows']->first()['nilai'] ?? [],
-            ];
-        });
+                return [
+                    'mk' => $mk,
+                    'ujian' => $data['ujian'],
+                    'nilai' => $data['rows']->first()['nilai'] ?? [],
+                ];
+            });
+        } else {
+            $rekap = collect();
+        }
 
         $riwayat = UjianPeserta::with('ujian.mataKuliah')
             ->where('user_id', $user->id)->where('status', 'selesai')

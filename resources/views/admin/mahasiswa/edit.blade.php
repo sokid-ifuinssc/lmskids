@@ -55,7 +55,7 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="kelas" class="form-label">Kelas / Semester</label>
+                    <label for="kelas" class="form-label">Kelas / Kelompok</label>
                     <input type="text" name="kelas" id="kelas" class="form-control @error('kelas') is-invalid @enderror"
                            list="listKelasEdit" value="{{ old('kelas', $mhs->kelas?->nama) }}" placeholder="Kosongkan jika belum dialokasikan">
                     <datalist id="listKelasEdit">
@@ -64,6 +64,30 @@
                         @endforeach
                     </datalist>
                     @error('kelas') <div class="invalid">{{ $message }}</div> @enderror
+                </div>
+
+                <div class="form-group">
+                    <label for="jenis_peserta" class="form-label">Jenis Pengguna</label>
+                    <select name="jenis_peserta" id="jenis_peserta" class="form-select">
+                        <option value="mahasiswa" {{ old('jenis_peserta', $mhs->jenis_peserta) !== 'umum' ? 'selected' : '' }}>Mahasiswa Kampus (Ujian Kuliah + Latihan Lainnya)</option>
+                        <option value="umum" {{ old('jenis_peserta', $mhs->jenis_peserta) === 'umum' ? 'selected' : '' }}>Peserta Latihan (Hanya Program Terpilih)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Program Latihan yang Diakses</label>
+                    <input type="hidden" name="kategori_ids_submitted" value="1">
+                    @php
+                        $selectedKat = array_map('intval', old('kategori_ids', $mhs->kategoriLatihan->pluck('id')->all()));
+                    @endphp
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+                        @foreach($kategoriLatihanList as $kl)
+                            <label class="check" style="padding: 0.35rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 0.84rem;">
+                                <input type="checkbox" name="kategori_ids[]" value="{{ $kl->id }}" {{ in_array((int) $kl->id, $selectedKat, true) ? 'checked' : '' }}>
+                                <span>{{ $kl->nama }}</span>
+                            </label>
+                        @endforeach
+                    </div>
                 </div>
 
                 <div class="form-group">

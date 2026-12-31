@@ -1,16 +1,16 @@
 @extends('layouts.auth')
 
-@section('title', 'Registrasi Pengguna Baru')
+@section('title', 'Registrasi Peserta Latihan')
 
 @section('content')
     <div style="margin-bottom: 1.35rem; text-align: center;">
-        <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0 0 0.35rem; color: #1e293b;">Registrasi Pengguna</h2>
-        <p style="font-size: 0.85rem; color: #64748b; margin: 0;">Lengkapi data diri untuk membuat akun peserta ujian</p>
+        <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0 0 0.35rem; color: #1e293b;">Registrasi Peserta Latihan</h2>
+        <p style="font-size: 0.85rem; color: #64748b; margin: 0;">Khusus peserta latihan CAT ASN, CAT Kepemiluan, dan lainnya</p>
     </div>
 
     <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 1.15rem; font-size: 0.8rem; color: #0c4a6e; line-height: 1.55;">
-        <div><strong>Info Login:</strong> Masuk memakai <strong>email</strong> dan <strong>password</strong> yang Anda buat di bawah.</div>
-        <div>Setelah mendaftar, konfirmasi email Anda lalu tunggu validasi aktivasi &amp; penempatan kelas/kelompok oleh Admin.</div>
+        <div><strong>Info Login:</strong> Username menggunakan <strong>NIK</strong> dan Password menggunakan <strong>Nomor HP</strong>.</div>
+        <div>Mahasiswa kampus <strong>tidak perlu mendaftar</strong> karena akun sudah dibuat oleh Admin.</div>
     </div>
 
     <form action="{{ route('register') }}" method="POST" autocomplete="off">
@@ -26,7 +26,7 @@
                        id="name"
                        class="form-control @error('name') is-invalid @enderror"
                        value="{{ old('name') }}"
-                       placeholder="Masukkan nama lengkap"
+                       placeholder="Masukkan nama lengkap sesuai KTP"
                        required
                        autofocus
                        style="padding-left: 2.4rem;">
@@ -38,8 +38,29 @@
         </div>
 
         <div class="form-group">
+            <label for="nik" class="form-label">
+                NIK (Sebagai Username Login) <span class="req">*</span>
+            </label>
+            <div style="position: relative;">
+                <input type="text"
+                       name="nik"
+                       id="nik"
+                       inputmode="numeric"
+                       class="form-control @error('nik') is-invalid @enderror"
+                       value="{{ old('nik') }}"
+                       placeholder="Contoh: 3201012345670001"
+                       required
+                       style="padding-left: 2.4rem;">
+                <i class="ri-id-card-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
+            </div>
+            @error('nik')
+                <div class="invalid">{{ $message }}</div>
+            @enderror
+        </div>
+
+        <div class="form-group">
             <label for="no_hp" class="form-label">
-                Nomor HP (Opsional)
+                Nomor HP (Sebagai Password Login) <span class="req">*</span>
             </label>
             <div style="position: relative;">
                 <input type="text"
@@ -49,6 +70,7 @@
                        class="form-control @error('no_hp') is-invalid @enderror"
                        value="{{ old('no_hp') }}"
                        placeholder="Contoh: 081234567890"
+                       required
                        style="padding-left: 2.4rem;">
                 <i class="ri-phone-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
             </div>
@@ -57,7 +79,7 @@
             @enderror
         </div>
 
-        <div class="form-group" style="margin-bottom: 1.35rem;">
+        <div class="form-group">
             <label for="email" class="form-label">
                 Alamat Email Aktif <span class="req">*</span>
             </label>
@@ -78,20 +100,48 @@
             @enderror
         </div>
 
-        <div class="form-group">
-            <label for="password" class="form-label">Password (Minimal 8 Karakter) <span class="req">*</span></label>
-            <input type="password" name="password" id="password" minlength="8" required autocomplete="new-password" class="form-control @error('password') is-invalid @enderror">
-            @error('password') <div class="invalid">{{ $message }}</div> @enderror
-        </div>
-
         <div class="form-group" style="margin-bottom: 1.35rem;">
-            <label for="password_confirmation" class="form-label">Ulangi Password <span class="req">*</span></label>
-            <input type="password" name="password_confirmation" id="password_confirmation" minlength="8" required autocomplete="new-password" class="form-control">
+            <label class="form-label">
+                Pilih Program Latihan <span class="req">*</span>
+            </label>
+            @php
+                $selectedKategori = array_map('intval', (array) old('kategori_ids', []));
+            @endphp
+            <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                @forelse($kategoriList as $kat)
+                    <label style="display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 10px; cursor: pointer; background: #f8fafc;">
+                        <input type="checkbox"
+                               name="kategori_ids[]"
+                               value="{{ $kat->id }}"
+                               style="margin-top: 0.2rem; width: 17px; height: 17px; accent-color: #2f6f4f;"
+                               {{ in_array((int) $kat->id, $selectedKategori, true) ? 'checked' : '' }}>
+                        <div>
+                            <div style="font-weight: 600; font-size: 0.86rem; color: #1e293b;">
+                                <i class="{{ $kat->ikon }}" style="color: #2f6f4f;"></i> {{ $kat->nama }}
+                            </div>
+                            @if($kat->deskripsi)
+                                <div class="text-xs text-muted">{{ $kat->deskripsi }}</div>
+                            @endif
+                        </div>
+                    </label>
+                @empty
+                    <div class="alert alert-warn mb-0">
+                        <i class="ri-alert-fill"></i>
+                        <div>Belum ada program latihan yang dibuka untuk pendaftaran. Silakan hubungi Admin.</div>
+                    </div>
+                @endforelse
+            </div>
+            @error('kategori_ids')
+                <div class="invalid">{{ $message }}</div>
+            @enderror
+            @error('kategori_ids.*')
+                <div class="invalid">{{ $message }}</div>
+            @enderror
         </div>
 
         <button type="submit" class="btn btn-primary btn-block btn-lg" style="box-shadow: 0 4px 14px rgba(95, 18, 35, 0.35);">
             <i class="ri-user-add-line"></i>
-            <span>Daftar Akun</span>
+            <span>Daftar Akun Latihan</span>
         </button>
     </form>
 

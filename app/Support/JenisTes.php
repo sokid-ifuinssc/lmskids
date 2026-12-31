@@ -2,6 +2,10 @@
 
 namespace App\Support;
 
+use App\Models\KategoriLatihan;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+
 class JenisTes
 {
     public const KULIAH = 'kuliah';
@@ -14,10 +18,88 @@ class JenisTes
         self::KEPEMILUAN => 'Kepemiluan',
     ];
 
+    private static ?Collection $cache = null;
+
+    public static function resetCache(): void
+    {
+        self::$cache = null;
+    }
+
+    /** @return Collection<int, KategoriLatihan> */
+    public static function semuaKategoriLatihan(): Collection
+    {
+        if (self::$cache !== null) {
+            return self::$cache;
+        }
+
+        try {
+            if (! Schema::hasTable('kategori_latihan')) {
+                return collect();
+            }
+            self::$cache = KategoriLatihan::orderBy('urutan')->orderBy('nama')->get();
+
+            return self::$cache;
+        } catch (\Throwable) {
+            return collect();
+        }
+    }
+
+    /** @return Collection<int, KategoriLatihan> */
+    public static function aktifUntukMahasiswa(): Collection
+    {
+        return self::semuaKategoriLatihan()
+            ->where('is_active', true)
+            ->where('terbuka_untuk_mahasiswa', true)
+            ->values();
+    }
+
+    /** @return Collection<int, KategoriLatihan> */
+    public static function aktifUntukDaftar(): Collection
+    {
+        return self::semuaKategoriLatihan()
+            ->where('is_active', true)
+            ->where('bisa_daftar', true)
+            ->values();
+    }
+
+    /** @return array<string, string> */
+    public static function semuaLabel(): array
+    {
+        $labels = [self::KULIAH => self::LABEL[self::KULIAH]];
+        $list = self::semuaKategoriLatihan();
+        if ($list->isEmpty()) {
+            return self::LABEL;
+        }
+        foreach ($list as $k) {
+            $labels[$k->slug] = $k->nama;
+        }
+
+        return $labels;
+    }
+
+    public static function label(?string $slug): string
+    {
+        $labels = self::semuaLabel();
+
+        return $labels[(string) $slug] ?? self::LABEL[(string) $slug] ?? strtoupper((string) $slug);
+    }
+
     /** Kategori dari input; nilai yang tidak dikenal kembali ke bawaan. */
     public static function dari(?string $nilai, ?string $bawaan = self::KULIAH): ?string
     {
-        return array_key_exists((string) $nilai, self::LABEL) ? $nilai : $bawaan;
+        $labels = self::semuaLabel();
+
+        return array_key_exists((string) $nilai, $labels) ? $nilai : $bawaan;
+    }
+
+    public static function isSkdCpns(?string $slug): bool
+    {
+        $kat = self::semuaKategoriLatihan()->firstWhere('slug', (string) $slug);
+        if ($kat) {
+            return $kat->isSkdCpns();
+        }
+
+        return $slug === self::CPNS;
     }
 
     /** Paket awal. Semua angka dapat diubah admin di menu Paket Tes. */

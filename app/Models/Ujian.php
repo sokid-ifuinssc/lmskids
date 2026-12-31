@@ -18,7 +18,7 @@ class Ujian extends Model
         'kode', 'judul', 'mata_kuliah_id', 'jenis', 'cpmk_ke', 'durasi',
         'waktu_mulai', 'waktu_selesai', 'is_active', 'acak_soal',
         'tampilkan_nilai', 'max_pelanggaran', 'keterangan',
-        'aturan', 'nilai_minimum', 'tampilkan_pembahasan',
+        'aturan', 'nilai_minimum', 'tampilkan_pembahasan', 'terbuka_mahasiswa',
     ];
 
     protected function casts(): array
@@ -30,6 +30,7 @@ class Ujian extends Model
             'acak_soal' => 'boolean',
             'tampilkan_nilai' => 'boolean',
             'tampilkan_pembahasan' => 'boolean',
+            'terbuka_mahasiswa' => 'boolean',
             'aturan' => 'array',
             'nilai_minimum' => 'float',
         ];
@@ -74,7 +75,7 @@ class Ujian extends Model
 
     public function isCpns(): bool
     {
-        return $this->kategori === JenisTes::CPNS;
+        return JenisTes::isSkdCpns($this->kategori);
     }
 
     public function scopeKategori(Builder $query, string $kategori): Builder
@@ -129,7 +130,7 @@ class Ujian extends Model
     public function getLabelAttribute(): string
     {
         if ($this->jenis === 'SIMULASI') {
-            return 'Simulasi ' . (JenisTes::LABEL[$this->kategori] ?? '');
+            return 'Simulasi ' . (JenisTes::LABEL[$this->kategori] ?? JenisTes::label($this->kategori));
         }
 
         return $this->jenis === 'CPMK' ? 'CPMK ' . ($this->cpmk_ke ?: 1) : $this->jenis;
@@ -170,11 +171,35 @@ class Ujian extends Model
 
     public function scopeUntukMahasiswa(Builder $query, User $user): Builder
     {
-        return $query->where(function ($q) use ($user) {
+        if ($user->isPesertaUmum()) {
+            $slugs = $user->kategoriAksesSlugs();
+            if (empty($slugs)) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query
+                ->whereHas('mataKuliah', fn ($m) => $m->whereIn('kategori', $slugs))
+                ->where(function ($q) use ($user) {
+                    if ($user->kelas_id) {
+                        $q->whereHas('kelas', fn ($k) => $k->where('kelas.id', $user->kelas_id));
+                    }
+                    $q->orWhereHas('pesertaKhusus', fn ($u) => $u->where('users.id', $user->id));
+                });
+        }
+
+        $terbukaSlugs = JenisTes::aktifUntukMahasiswa()->pluck('slug')->all();
+
+        return $query->where(function ($q) use ($user, $terbukaSlugs) {
             if ($user->kelas_id) {
                 $q->whereHas('kelas', fn ($k) => $k->where('kelas.id', $user->kelas_id));
             }
             $q->orWhereHas('pesertaKhusus', fn ($u) => $u->where('users.id', $user->id));
+            if (! empty($terbukaSlugs)) {
+                $q->orWhere(function ($lat) use ($terbukaSlugs) {
+                    $lat->where('terbuka_mahasiswa', true)
+                        ->whereHas('mataKuliah', fn ($m) => $m->whereIn('kategori', $terbukaSlugs));
+                });
+            }
         });
     }
 
@@ -183,16 +208,31 @@ class Ujian extends Model
         if (! $this->is_active) {
             return false;
         }
-        if ($user->kelas_id && $this->kelas()->where('kelas.id', $user->kelas_id)->exists()) {
+
+        $this->loadMissing('mataKuliah');
+        $inTarget = ($user->kelas_id && $this->kelas()->where('kelas.id', $user->kelas_id)->exists())
+            || $this->pesertaKhusus()->where('users.id', $user->id)->exists();
+
+        if ($user->isPesertaUmum()) {
+            return $inTarget && in_array($this->kategori, $user->kategoriAksesSlugs(), true);
+        }
+
+        if ($inTarget) {
             return true;
         }
 
-        return $this->pesertaKhusus()->where('users.id', $user->id)->exists();
+        if ($this->terbuka_mahasiswa && $this->isPaket()) {
+            return JenisTes::aktifUntukMahasiswa()->contains('slug', $this->kategori);
+        }
+
+        return false;
     }
 
     public function hasTargetPeserta(): bool
     {
-        return $this->kelas()->exists() || $this->pesertaKhusus()->exists();
+        return $this->kelas()->exists()
+            || $this->pesertaKhusus()->exists()
+            || ($this->isPaket() && $this->terbuka_mahasiswa);
     }
 
     public function targetMahasiswaQuery(?array $filterKelasIds = null): Builder

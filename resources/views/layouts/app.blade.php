@@ -46,10 +46,14 @@
                             ? $ujianAktif->kategori
                             : \App\Support\JenisTes::dari(request('kategori'));
                     @endphp
-                    @foreach(['kuliah' => ['Ujian Mata Kuliah', 'ri-file-list-3-line'], 'cpns' => ['Ujian CPNS', 'ri-government-line'], 'kepemiluan' => ['Ujian Kepemiluan', 'ri-scales-3-line']] as $kat => [$labelKat, $ikonKat])
-                        <a href="{{ route('admin.ujian.index', $kat === 'kuliah' ? [] : ['kategori' => $kat]) }}" class="{{ request()->routeIs('admin.ujian.*') && $katAktif === $kat ? 'active' : '' }}">
-                            <i class="{{ $ikonKat }}"></i>
-                            <span>{{ $labelKat }}</span>
+                    <a href="{{ route('admin.ujian.index') }}" class="{{ request()->routeIs('admin.ujian.*') && $katAktif === 'kuliah' ? 'active' : '' }}">
+                        <i class="ri-file-list-3-line"></i>
+                        <span>Ujian Mata Kuliah</span>
+                    </a>
+                    @foreach(\App\Support\JenisTes::semuaKategoriLatihan()->where('is_active', true) as $katMenu)
+                        <a href="{{ route('admin.ujian.index', ['kategori' => $katMenu->slug]) }}" class="{{ request()->routeIs('admin.ujian.*') && $katAktif === $katMenu->slug ? 'active' : '' }}">
+                            <i class="{{ $katMenu->ikon }}"></i>
+                            <span>{{ $katMenu->nama }}</span>
                         </a>
                     @endforeach
                     <a href="{{ route('admin.monitoring.index') }}" class="{{ request()->routeIs('admin.monitoring.*') ? 'active' : '' }}">
@@ -95,11 +99,37 @@
                         <span>Profil Saya</span>
                     </a>
                 @else
-                    <div class="nav-label">Menu Mahasiswa</div>
-                    <a href="{{ route('mhs.dashboard') }}" class="{{ request()->routeIs('mhs.dashboard') ? 'active' : '' }}">
-                        <i class="ri-dashboard-3-line"></i>
-                        <span>Daftar Ujian</span>
-                    </a>
+                    @php
+                        $navUser = auth()->user();
+                        $navIsUmum = $navUser->isPesertaUmum();
+                        $navRuangAktif = request('ruang');
+                        $navLatihan = $navIsUmum
+                            ? $navUser->kategoriLatihan()->where('is_active', true)->orderBy('urutan')->orderBy('nama')->get()
+                            : \App\Support\JenisTes::aktifUntukMahasiswa();
+                    @endphp
+                    <div class="nav-label">{{ $navIsUmum ? 'Menu Peserta Latihan' : 'Menu Mahasiswa' }}</div>
+                    @if(!$navIsUmum)
+                        <a href="{{ route('mhs.dashboard', ['ruang' => 'kuliah']) }}" class="{{ request()->routeIs('mhs.dashboard') && ($navRuangAktif === 'kuliah' || !$navRuangAktif) ? 'active' : '' }}">
+                            <i class="ri-book-open-line"></i>
+                            <span>Ujian Mata Kuliah</span>
+                        </a>
+                        @if($navLatihan->isNotEmpty())
+                            <div class="nav-label">Latihan Lainnya</div>
+                            @foreach($navLatihan as $katMhs)
+                                <a href="{{ route('mhs.dashboard', ['ruang' => $katMhs->slug]) }}" class="{{ request()->routeIs('mhs.dashboard') && $navRuangAktif === $katMhs->slug ? 'active' : '' }}">
+                                    <i class="{{ $katMhs->ikon }}"></i>
+                                    <span>{{ $katMhs->nama }}</span>
+                                </a>
+                            @endforeach
+                        @endif
+                    @else
+                        @foreach($navLatihan as $idx => $katUmum)
+                            <a href="{{ route('mhs.dashboard', ['ruang' => $katUmum->slug]) }}" class="{{ request()->routeIs('mhs.dashboard') && ($navRuangAktif === $katUmum->slug || (!$navRuangAktif && $idx === 0)) ? 'active' : '' }}">
+                                <i class="{{ $katUmum->ikon }}"></i>
+                                <span>{{ $katUmum->nama }}</span>
+                            </a>
+                        @endforeach
+                    @endif
                     <a href="{{ route('mhs.hasil') }}" class="{{ request()->routeIs('mhs.hasil') ? 'active' : '' }}">
                         <i class="ri-award-line"></i>
                         <span>Nilai & Riwayat</span>

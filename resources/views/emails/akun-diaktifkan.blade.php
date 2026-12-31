@@ -13,8 +13,11 @@
         </p>
 
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px; line-height: 1.7; color: #14532d;">
-            <div><strong>Login:</strong> {{ $user->email }} atau {{ $user->username }}</div>
-            <div><strong>Password:</strong> yang Anda gunakan saat mendaftar</div>
+            <div><strong>Username (NIK):</strong> {{ $user->nik ?? $user->username }}</div>
+            <div><strong>Password:</strong> Nomor HP yang Anda daftarkan</div>
+            @if($user->relationLoaded('kategoriLatihan') && $user->kategoriLatihan->isNotEmpty())
+                <div><strong>Program Latihan:</strong> {{ $user->kategoriLatihan->pluck('nama')->join(', ') }}</div>
+            @endif
             <div><strong>Kelas:</strong> {{ $user->kelas?->nama ?? 'Belum dialokasikan (akan diatur Admin)' }}</div>
         </div>
 

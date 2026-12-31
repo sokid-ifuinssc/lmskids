@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Bank Soal')
 @section('page-title')
@@ -10,7 +10,7 @@
     @php $isPaket = $kategori !== 'kuliah'; @endphp
     <!-- Jenis bank soal -->
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
-        @foreach(\App\Support\JenisTes::LABEL as $kat => $labelKat)
+        @foreach(\App\Support\JenisTes::semuaLabel() as $kat => $labelKat)
             <a href="{{ route('admin.soal.index', ['kategori' => $kat]) }}" class="btn btn-sm {{ $kategori === $kat ? 'btn-primary' : 'btn-outline' }}">{{ $labelKat }}</a>
         @endforeach
     </div>
@@ -346,7 +346,7 @@
         }
 
         function confirmDeleteAllSoal() {
-            const filterInfo = "{{ request('mk') || request('tipe') || request('q') || request('subtes') ? 'sesuai filter saat ini' : 'di bank soal ' . \App\Support\JenisTes::LABEL[$kategori] }}";
+            const filterInfo = "{{ request('mk') || request('tipe') || request('q') || request('subtes') ? 'sesuai filter saat ini' : 'di bank soal ' . \App\Support\JenisTes::label($kategori) }}";
             if (confirm(`PERINGATAN: Yakin ingin menghapus SEMUA soal ${filterInfo}?\n\nTindakan ini tidak dapat dibatalkan.`)) {
                 document.getElementById('soalDeleteAllInput').value = '1';
                 document.getElementById('formBulkDelete').submit();

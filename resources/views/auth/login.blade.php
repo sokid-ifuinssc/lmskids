@@ -44,7 +44,7 @@
 
         <div class="form-group">
             <label for="username" class="form-label">
-                NIM / Email / Username <span class="req">*</span>
+                NIM / NIK / Email <span class="req">*</span>
             </label>
             <div style="position: relative;">
                 <input type="text"
@@ -52,7 +52,7 @@
                        id="username"
                        class="form-control @error('username') is-invalid @enderror"
                        value="{{ old('username') }}"
-                       placeholder="NIM, email, atau username"
+                       placeholder="NIM, NIK, atau email"
                        required
                        autofocus
                        style="padding-left: 2.4rem;">
@@ -72,7 +72,7 @@
                        name="password"
                        id="password"
                        class="form-control @error('password') is-invalid @enderror"
-                       placeholder="Kata sandi"
+                       placeholder="Password atau Nomor HP"
                        required
                        style="padding-left: 2.4rem; padding-right: 2.5rem;">
                 <i class="ri-lock-password-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
@@ -102,8 +102,8 @@
     </form>
 
     <div style="margin-top: 1.25rem; text-align: center; font-size: 0.84rem; color: #64748b;">
-        Belum punya akun?
-        <a href="{{ route('register') }}" style="font-weight: 600; color: #7a1a2e;">Daftar Pengguna Baru</a>
+        Belum punya akun latihan?
+        <a href="{{ route('register') }}" style="font-weight: 600; color: #7a1a2e;">Daftar Peserta Latihan</a>
     </div>
 
     <script>

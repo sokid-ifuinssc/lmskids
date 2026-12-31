@@ -2,7 +2,7 @@
 
 @php
     $isPaket = $kategori !== 'kuliah';
-    $namaKategori = \App\Support\JenisTes::LABEL[$kategori];
+    $namaKategori = \App\Support\JenisTes::label($kategori);
 @endphp
 
 @section('title', 'Ujian ' . $namaKategori)

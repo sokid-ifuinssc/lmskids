@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Mail\KonfirmasiAktivasiAkun;
 use App\Models\User;
+use App\Support\JenisTes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
@@ -26,7 +28,7 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'username' => 'required|string',
             'password' => 'required|string',
-        ], [], ['username' => 'NIM / Email / Username', 'password' => 'Password']);
+        ], [], ['username' => 'NIM / NIK / Email', 'password' => 'Password']);
         if (str_contains($credentials['username'], '@')) {
             $credentials = ['email' => strtolower($credentials['username']), 'password' => $credentials['password']];
         }
@@ -57,7 +59,7 @@ class AuthController extends Controller
             }
 
             $request->session()->regenerate();
-            if ($user->passwordMudahDitebak($credentials['password'])) {
+            if ($user->isMahasiswaKampus() && $user->passwordMudahDitebak($credentials['password'])) {
                 session()->flash('warning', 'Kata sandi Anda mudah ditebak (nomor HP/NIM/bawaan). Segera ganti melalui menu Profil Saya.');
             }
 
@@ -65,50 +67,64 @@ class AuthController extends Controller
         }
 
         return back()->withInput($request->only('username'))
-            ->with('error', 'NIM/Email/Username atau password salah.');
+            ->with('error', 'NIM/NIK/Email atau password salah.');
     }
 
     public function showRegister()
     {
-        return view('auth.register');
+        return view('auth.register', [
+            'kategoriList' => JenisTes::aktifUntukDaftar(),
+        ]);
     }
 
     public function register(Request $request)
     {
         $request->merge([
             'name' => trim((string) $request->input('name')),
-            'no_hp' => preg_replace('/[\s\-]+/', '', (string) $request->input('no_hp')) ?: null,
+            'nik' => preg_replace('/\s+/', '', (string) $request->input('nik')),
+            'no_hp' => preg_replace('/[\s\-]+/', '', (string) $request->input('no_hp')),
             'email' => strtolower(trim((string) $request->input('email'))),
         ]);
 
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'password' => ['required', 'confirmed', 'string', 'min:8', 'different:no_hp'],
-            'no_hp' => ['nullable', 'string', 'regex:/^[0-9]{9,15}$/'],
+            'nik' => ['required', 'string', 'regex:/^[0-9]{8,20}$/', 'unique:users,nik', 'unique:users,username'],
+            'no_hp' => ['required', 'string', 'regex:/^[0-9]{9,15}$/'],
             'email' => 'required|email:rfc|max:255|unique:users,email',
+            'kategori_ids' => 'required|array|min:1',
+            'kategori_ids.*' => [Rule::exists('kategori_latihan', 'id')->where('is_active', true)->where('bisa_daftar', true)],
         ], [
-            'password.different' => 'Password tidak boleh sama dengan nomor HP.',
+            'nik.regex' => 'NIK harus berupa angka 8–20 digit.',
+            'nik.unique' => 'NIK ini sudah terdaftar.',
             'no_hp.regex' => 'Nomor HP harus berupa angka 9–15 digit (contoh: 081234567890).',
             'email.unique' => 'Email ini sudah terdaftar.',
+            'kategori_ids.required' => 'Pilih minimal satu program latihan.',
+            'kategori_ids.min' => 'Pilih minimal satu program latihan.',
         ], [
             'name' => 'Nama lengkap',
-            'password' => 'Password',
+            'nik' => 'NIK',
             'no_hp' => 'Nomor HP',
             'email' => 'Email',
+            'kategori_ids' => 'Program latihan',
         ]);
 
         $user = User::create([
-            'username' => User::nomorPesertaBaru(),
+            'username' => $data['nik'],
+            'nik' => $data['nik'],
             'name' => $data['name'],
-            'no_hp' => $data['no_hp'] ?? null,
+            'no_hp' => $data['no_hp'],
             'email' => $data['email'],
-            'password' => $data['password'],
+            'password' => $data['no_hp'],
             'role' => 'mahasiswa',
+            'jenis_peserta' => 'umum',
             'kelas_id' => null,
             'email_verified_at' => null,
             'is_active' => false,
             'activation_token' => Str::random(64),
         ]);
+
+        $user->kategoriLatihan()->sync($data['kategori_ids']);
+        $user->load('kategoriLatihan');
 
         $mailSent = true;
         try {
@@ -125,7 +141,7 @@ class AuthController extends Controller
         if ($mailSent) {
             return redirect()->route('login')->with(
                 'success',
-                "Pendaftaran berhasil! Link konfirmasi aktivasi telah dikirim ke {$user->email}. Silakan konfirmasi email Anda, lalu tunggu validasi akun & alokasi kelas oleh Admin. Login memakai email dan password yang Anda buat. Nomor peserta Anda: {$user->username}."
+                "Pendaftaran berhasil! Link konfirmasi aktivasi telah dikirim ke {$user->email}. Silakan konfirmasi email Anda, lalu tunggu validasi akun & alokasi kelas oleh Admin. Login memakai NIK sebagai username dan Nomor HP sebagai password."
             );
         }
 
@@ -148,7 +164,7 @@ class AuthController extends Controller
 
         if ($user->is_active) {
             return redirect()->route('login')
-                ->with('success', 'Email berhasil dikonfirmasi dan akun Anda sudah aktif. Silakan login.');
+                ->with('success', 'Email berhasil dikonfirmasi dan akun Anda sudah aktif. Silakan login menggunakan NIK dan Nomor HP Anda.');
         }
 
         return redirect()->route('login')
@@ -171,7 +187,7 @@ class AuthController extends Controller
             }
 
             try {
-                Mail::to($user->email)->send(new KonfirmasiAktivasiAkun($user));
+                Mail::to($user->email)->send(new KonfirmasiAktivasiAkun($user->load('kategoriLatihan')));
             } catch (\Throwable $e) {
                 Log::error('Gagal mengirim ulang email konfirmasi aktivasi akun', [
                     'user_id' => $user->id,

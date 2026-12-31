@@ -41,7 +41,7 @@ class SoalController extends Controller
         return view('admin.soal.form', [
             'soal' => new Soal([
                 'tipe' => $request->get('tipe', 'pg'), 'mata_kuliah_id' => $request->mk, 'subtes' => $request->subtes,
-                'bobot' => MataKuliah::find($request->mk)?->kategori === JenisTes::CPNS ? 5 : 1,
+                'bobot' => JenisTes::isSkdCpns(MataKuliah::find($request->mk)?->kategori) ? 5 : 1,
             ]),
             'mkList' => MataKuliah::orderBy('nama')->get(),
             'ujianId' => $request->ujian,
@@ -392,7 +392,7 @@ class SoalController extends Controller
                 $salah[] = 'Soal ke-' . ($i + 1) . ': ' . implode('; ', $masalah);
                 continue;
             }
-            $bawaan = $paket->kategori === JenisTes::CPNS ? 5 : 1;
+            $bawaan = JenisTes::isSkdCpns($paket->kategori) ? 5 : 1;
             $siap[] = [
                 'mata_kuliah_id' => $paket->id, 'tipe' => 'pg', 'subtes' => $namaSubtes, 'pertanyaan' => $g('pertanyaan'),
                 'opsi_a' => $g('a'), 'opsi_b' => $g('b'), 'opsi_c' => $g('c'), 'opsi_d' => $g('d'), 'opsi_e' => $g('e') ?: null,

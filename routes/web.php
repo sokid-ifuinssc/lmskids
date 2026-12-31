@@ -7,7 +7,17 @@ use App\Http\Controllers\Mahasiswa;
 use App\Http\Controllers\ProfilController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', BerandaController::class)->name('home');
+Route::get('/', function () {
+    if ($user = auth()->user()) {
+        session()->reflash();
+
+        return redirect()->route($user->isAdmin() ? 'admin.dashboard' : 'mhs.dashboard');
+    }
+
+    return redirect()->route('login');
+})->name('home');
+
+Route::get('/profil-publik', BerandaController::class)->name('profil.publik');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -50,7 +60,10 @@ Route::middleware('auth')->group(function () {
         Route::resource('matakuliah', Admin\MataKuliahController::class)->except(['show', 'create', 'edit'])
             ->parameters(['matakuliah' => 'matakuliah']);
 
-        // Paket tes CPNS & Kepemiluan
+        // Paket tes & kategori latihan
+        Route::post('kategori-latihan', [Admin\PaketController::class, 'storeKategori'])->name('kategori.store');
+        Route::put('kategori-latihan/{kategori}', [Admin\PaketController::class, 'updateKategori'])->name('kategori.update');
+        Route::delete('kategori-latihan/{kategori}', [Admin\PaketController::class, 'destroyKategori'])->name('kategori.destroy');
         Route::post('paket/siapkan', [Admin\PaketController::class, 'siapkan'])->name('paket.siapkan');
         Route::resource('paket', Admin\PaketController::class)->except(['show'])->parameters(['paket' => 'paket']);
 

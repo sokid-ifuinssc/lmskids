@@ -42,7 +42,7 @@
                         <select name="mata_kuliah_id" id="mata_kuliah_id" class="form-select @error('mata_kuliah_id') is-invalid @enderror" required>
                             <option value="">-- Pilih --</option>
                             @foreach($mkList->groupBy('kategori') as $kat => $daftar)
-                                <optgroup label="{{ \App\Support\JenisTes::LABEL[$kat] }}">
+                                <optgroup label="{{ \App\Support\JenisTes::label($kat) }}">
                                     @foreach($daftar as $mk)
                                         <option value="{{ $mk->id }}" data-kategori="{{ $kat }}" data-subtes="{{ json_encode($mk->daftarSubtes()) }}" {{ old('mata_kuliah_id', $soal->mata_kuliah_id) == $mk->id ? 'selected' : '' }}>
                                             {{ $mk->kode }} - {{ $mk->nama }}

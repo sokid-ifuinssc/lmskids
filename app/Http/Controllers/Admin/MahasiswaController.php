@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\AkunDiaktifkanAdmin;
+use App\Models\KategoriLatihan;
 use App\Models\Kelas;
 use App\Models\User;
 use App\Services\ExcelService;
@@ -19,7 +20,7 @@ class MahasiswaController extends Controller
 {
     private function filteredQuery(Request $request): Builder
     {
-        return User::mahasiswa()->with('kelas')
+        return User::mahasiswa()->with(['kelas', 'kategoriLatihan'])
             ->when($request->kelas === 'none', fn ($q) => $q->whereNull('kelas_id'))
             ->when($request->filled('kelas') && $request->kelas !== 'none', fn ($q) => $q->where('kelas_id', $request->kelas))
             ->when($request->status === 'pending', fn ($q) => $q->where('is_active', false))
@@ -42,7 +43,7 @@ class MahasiswaController extends Controller
             return;
         }
         try {
-            Mail::to($mahasiswa->email)->send(new AkunDiaktifkanAdmin($mahasiswa->load('kelas')));
+            Mail::to($mahasiswa->email)->send(new AkunDiaktifkanAdmin($mahasiswa->load(['kelas', 'kategoriLatihan'])));
         } catch (\Throwable $e) {
             Log::error('Gagal mengirim email aktivasi admin', [
                 'user_id' => $mahasiswa->id,
@@ -70,7 +71,9 @@ class MahasiswaController extends Controller
             ->orderBy('username')
             ->get(['id', 'username', 'nik', 'name', 'kelas_id', 'is_active']);
 
-        return view('admin.mahasiswa.index', compact('mahasiswa', 'allMahasiswa', 'kelasList', 'pendingCount', 'tanpaKelasCount'));
+        $kategoriLatihanList = KategoriLatihan::orderBy('urutan')->orderBy('nama')->get();
+
+        return view('admin.mahasiswa.index', compact('mahasiswa', 'allMahasiswa', 'kelasList', 'kategoriLatihanList', 'pendingCount', 'tanpaKelasCount'));
     }
 
     public function impersonate(Request $request, User $mahasiswa)
@@ -109,6 +112,7 @@ class MahasiswaController extends Controller
             'name' => $data['name'],
             'password' => $data['password'],
             'role' => 'mahasiswa',
+            'jenis_peserta' => 'mahasiswa',
             'kelas_id' => Kelas::findOrCreateByName($data['kelas'])->id,
         ]);
 
@@ -120,8 +124,9 @@ class MahasiswaController extends Controller
         abort_if($mahasiswa->isAdmin(), 404);
 
         return view('admin.mahasiswa.edit', [
-            'mhs' => $mahasiswa,
+            'mhs' => $mahasiswa->load('kategoriLatihan'),
             'kelasList' => Kelas::orderBy('nama')->get(),
+            'kategoriLatihanList' => KategoriLatihan::orderBy('urutan')->orderBy('nama')->get(),
         ]);
     }
 
@@ -136,6 +141,9 @@ class MahasiswaController extends Controller
             'email' => ['nullable', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($mahasiswa->id)],
             'password' => 'nullable|string|min:4',
             'kelas' => 'nullable|string|max:50',
+            'jenis_peserta' => 'nullable|in:mahasiswa,umum',
+            'kategori_ids' => 'nullable|array',
+            'kategori_ids.*' => 'exists:kategori_latihan,id',
             'is_active' => 'nullable|boolean',
         ], [], ['username' => 'NIM / NIK', 'name' => 'Nama', 'kelas' => 'Kelas', 'nik' => 'NIK', 'no_hp' => 'No. HP', 'email' => 'Email']);
 
@@ -145,6 +153,9 @@ class MahasiswaController extends Controller
         $mahasiswa->nik = ! empty($data['nik']) ? trim($data['nik']) : null;
         $mahasiswa->no_hp = ! empty($data['no_hp']) ? trim($data['no_hp']) : null;
         $mahasiswa->email = ! empty($data['email']) ? strtolower(trim($data['email'])) : null;
+        if (! empty($data['jenis_peserta'])) {
+            $mahasiswa->jenis_peserta = $data['jenis_peserta'];
+        }
         $mahasiswa->kelas_id = ! empty(trim((string) ($data['kelas'] ?? '')))
             ? Kelas::findOrCreateByName($data['kelas'])->id
             : null;
@@ -156,6 +167,9 @@ class MahasiswaController extends Controller
             $mahasiswa->password = $data['password'];
         }
         $mahasiswa->save();
+        if ($request->has('kategori_ids') || $request->has('kategori_ids_submitted')) {
+            $mahasiswa->kategoriLatihan()->sync($data['kategori_ids'] ?? []);
+        }
 
         if (! $wasActive && $mahasiswa->is_active) {
             $this->notifyActivated($mahasiswa);
@@ -171,12 +185,18 @@ class MahasiswaController extends Controller
         $data = $request->validate([
             'is_active' => 'required|boolean',
             'kelas' => 'nullable|string|max:50',
+            'jenis_peserta' => 'nullable|in:mahasiswa,umum',
+            'kategori_ids' => 'nullable|array',
+            'kategori_ids.*' => 'exists:kategori_latihan,id',
             'force_verify_email' => 'nullable|boolean',
         ], [], ['kelas' => 'Kelas']);
 
         $wasActive = (bool) $mahasiswa->is_active;
         $mahasiswa->is_active = $request->boolean('is_active');
 
+        if (! empty($data['jenis_peserta'])) {
+            $mahasiswa->jenis_peserta = $data['jenis_peserta'];
+        }
         if ($mahasiswa->is_active && ! $mahasiswa->activated_at) {
             $mahasiswa->activated_at = now();
         }
@@ -188,6 +208,9 @@ class MahasiswaController extends Controller
             $mahasiswa->kelas_id = Kelas::findOrCreateByName($data['kelas'])->id;
         }
         $mahasiswa->save();
+        if ($request->has('kategori_ids') || $request->has('kategori_ids_submitted')) {
+            $mahasiswa->kategoriLatihan()->sync($data['kategori_ids'] ?? []);
+        }
 
         if (! $wasActive && $mahasiswa->is_active) {
             $this->notifyActivated($mahasiswa);
@@ -324,6 +347,7 @@ class MahasiswaController extends Controller
                         'name' => $nama,
                         'password' => $hashedPassword,
                         'role' => 'mahasiswa',
+                        'jenis_peserta' => 'mahasiswa',
                         'kelas_id' => $kelas->id,
                         'is_active' => true,
                     ]);

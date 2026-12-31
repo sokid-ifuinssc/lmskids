@@ -111,6 +111,8 @@ class UjianController extends Controller
             $request->merge(['jenis' => 'SIMULASI', 'cpmk_ke' => null]);
         }
 
+        $terbukaMhs = $isPaket && $request->boolean('terbuka_mahasiswa');
+
         $data = $request->validate([
             'kode' => ['required', 'string', 'max:30', Rule::unique('ujian', 'kode')->ignore($ignoreId)],
             'judul' => 'required|string|max:255',
@@ -121,15 +123,15 @@ class UjianController extends Controller
             'waktu_mulai' => 'required|date',
             'waktu_selesai' => 'required|date|after:waktu_mulai',
             'max_pelanggaran' => 'required|integer|min:1|max:10',
-            'kelas_ids' => 'nullable|array|required_without:user_ids',
+            'kelas_ids' => ['nullable', 'array', Rule::requiredIf(! $terbukaMhs && empty($request->input('user_ids')))],
             'kelas_ids.*' => 'exists:kelas,id',
-            'user_ids' => 'nullable|array|required_without:kelas_ids',
+            'user_ids' => ['nullable', 'array', Rule::requiredIf(! $terbukaMhs && empty($request->input('kelas_ids')))],
             'user_ids.*' => [Rule::exists('users', 'id')->where('role', 'mahasiswa')],
             'keterangan' => 'nullable|string',
             'nilai_minimum' => 'nullable|numeric|min:0|max:9999',
         ] + PaketController::aturanRules(false), [
-            'kelas_ids.required_without' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
-            'user_ids.required_without' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
+            'kelas_ids.required' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
+            'user_ids.required' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
         ], [
             'kode' => 'Kode ujian', 'mata_kuliah_id' => 'Mata kuliah', 'cpmk_ke' => 'CPMK ke-',
             'waktu_mulai' => 'Waktu mulai', 'waktu_selesai' => 'Waktu selesai', 'kelas_ids' => 'Kelas tujuan',
@@ -142,6 +144,7 @@ class UjianController extends Controller
         $data['acak_soal'] = $request->boolean('acak_soal');
         $data['tampilkan_nilai'] = $request->boolean('tampilkan_nilai');
         $data['tampilkan_pembahasan'] = $isPaket && $request->boolean('tampilkan_pembahasan');
+        $data['terbuka_mahasiswa'] = $terbukaMhs;
         $data['nilai_minimum'] = $isPaket ? ($data['nilai_minimum'] ?? null) : null;
 
         // Aturan disalin dari paket saat ujian dibuat, lalu berdiri sendiri

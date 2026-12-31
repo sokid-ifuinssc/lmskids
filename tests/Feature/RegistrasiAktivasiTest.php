@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\AkunDiaktifkanAdmin;
 use App\Mail\KonfirmasiAktivasiAkun;
+use App\Models\KategoriLatihan;
 use App\Models\Kelas;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,32 +16,34 @@ class RegistrasiAktivasiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_user_can_register_with_email_and_password_and_receives_confirmation_email(): void
+    public function test_user_can_register_with_nik_and_no_hp_and_receives_confirmation_email(): void
     {
         Mail::fake();
+        $cpns = KategoriLatihan::where('slug', 'cpns')->firstOrFail();
 
         $response = $this->post('/register', [
             'name' => 'Siti Aminah',
+            'nik' => '3201012345670001',
             'no_hp' => '081234567890',
             'email' => 'siti@example.com',
-            'password' => 'rahasia-siti',
-            'password_confirmation' => 'rahasia-siti',
+            'kategori_ids' => [$cpns->id],
         ]);
 
         $response->assertRedirect(route('login'));
         $response->assertSessionHas('success');
 
-        $user = User::where('email', 'siti@example.com')->firstOrFail();
-        $this->assertMatchesRegularExpression('/^P\d{4}-\d{5}$/', $user->username);
-        $this->assertNull($user->nik);
+        $user = User::where('nik', '3201012345670001')->firstOrFail();
+        $this->assertSame('3201012345670001', $user->username);
         $this->assertSame('081234567890', $user->no_hp);
         $this->assertSame('siti@example.com', $user->email);
         $this->assertSame('mahasiswa', $user->role);
+        $this->assertSame('umum', $user->jenis_peserta);
         $this->assertNull($user->kelas_id);
         $this->assertFalse($user->is_active);
         $this->assertNull($user->email_verified_at);
         $this->assertNotEmpty($user->activation_token);
-        $this->assertTrue(Hash::check('rahasia-siti', $user->password));
+        $this->assertTrue(Hash::check('081234567890', $user->password));
+        $this->assertTrue($user->kategoriLatihan()->where('kategori_latihan.id', $cpns->id)->exists());
 
         Mail::assertSent(KonfirmasiAktivasiAkun::class, function (KonfirmasiAktivasiAkun $mail) use ($user) {
             return $mail->hasTo('siti@example.com') && $mail->user->id === $user->id;
@@ -50,21 +53,22 @@ class RegistrasiAktivasiTest extends TestCase
     public function test_registered_user_cannot_login_before_email_confirmation_and_admin_validation(): void
     {
         Mail::fake();
+        $cpns = KategoriLatihan::where('slug', 'cpns')->firstOrFail();
 
         $this->post('/register', [
             'name' => 'Budi Santoso',
+            'nik' => '3201012345670002',
             'no_hp' => '081298765432',
             'email' => 'budi@example.com',
-            'password' => 'rahasia-budi',
-            'password_confirmation' => 'rahasia-budi',
+            'kategori_ids' => [$cpns->id],
         ]);
 
-        $user = User::where('email', 'budi@example.com')->firstOrFail();
+        $user = User::where('nik', '3201012345670002')->firstOrFail();
 
         // 1. Login sebelum konfirmasi email -> ditolak
         $login1 = $this->post('/login', [
-            'username' => 'budi@example.com',
-            'password' => 'rahasia-budi',
+            'username' => '3201012345670002',
+            'password' => '081298765432',
         ]);
         $login1->assertRedirect();
         $login1->assertSessionHas('unverified_email', 'budi@example.com');
@@ -82,8 +86,8 @@ class RegistrasiAktivasiTest extends TestCase
 
         // 3. Login setelah konfirmasi email, tetapi SEBELUM validasi admin -> ditolak
         $login2 = $this->post('/login', [
-            'username' => 'budi@example.com',
-            'password' => 'rahasia-budi',
+            'username' => '3201012345670002',
+            'password' => '081298765432',
         ]);
         $login2->assertRedirect();
         $login2->assertSessionHas('warning');

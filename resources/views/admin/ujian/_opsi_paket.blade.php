@@ -10,6 +10,10 @@
         <input type="checkbox" name="tampilkan_pembahasan" value="1" {{ old('tampilkan_pembahasan', $ujian?->tampilkan_pembahasan) ? 'checked' : '' }}>
         <span>Buka kunci & pembahasan setelah jadwal ujian berakhir</span>
     </label>
+    <label class="check" style="margin-top: 0.45rem;">
+        <input type="checkbox" name="terbuka_mahasiswa" value="1" {{ old('terbuka_mahasiswa', $ujian ? $ujian->terbuka_mahasiswa : false) ? 'checked' : '' }}>
+        <span>Tampilkan juga di menu "Latihan Lainnya" untuk semua Mahasiswa kampus</span>
+    </label>
 </div>
 @if($ujian)
     <div class="form-group mb-0" style="grid-column: 1 / -1;">

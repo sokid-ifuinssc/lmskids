@@ -141,7 +141,7 @@ class PaketTesTest extends TestCase
         $this->patch(route('admin.ujian.toggle', $u))->assertSessionHas('warning'); // komposisi belum sesuai
 
         $this->actingAs($this->peserta);
-        $this->get(route('mhs.dashboard'))->assertOk()->assertSee('Simulasi Kepemiluan');
+        $this->get(route('mhs.dashboard', ['ruang' => 'kepemiluan']))->assertOk()->assertSee('Simulasi Kepemiluan');
         $this->get(route('mhs.ujian.konfirmasi', $u))->assertOk()->assertSee('bukan tes resmi');
         $this->post(route('mhs.ujian.mulai', $u))->assertRedirect(route('mhs.ujian.kerjakan', $u));
         $this->get(route('mhs.ujian.kerjakan', $u))->assertOk()->assertDontSee('RAHASIA')->assertDontSee('kunci', false);
@@ -276,7 +276,8 @@ class PaketTesTest extends TestCase
         $this->get('/')->assertRedirect(route('admin.dashboard'));
 
         $this->post('/logout');
-        $this->get('/')->assertOk()->assertSee('Sokid, M.Kom.')->assertSee('Jaringan')
+        $this->get('/')->assertRedirect(route('login'));
+        $this->get('/profil-publik')->assertOk()->assertSee('Sokid, M.Kom.')->assertSee('Jaringan')
             ->assertDontSee('publik@contoh.id')->assertDontSee('<script>x', false);
         $this->get(route('admin.paket.index'))->assertRedirect('/login');
     }

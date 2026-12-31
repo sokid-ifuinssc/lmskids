@@ -1,22 +1,23 @@
 @extends('layouts.app')
 
-@section('title', 'Portal Ujian Mahasiswa')
+@section('title', $user->isPesertaUmum() ? 'Portal Peserta Latihan' : 'Portal Ujian Mahasiswa')
 @section('page-title')
-    <i class="ri-dashboard-3-fill" style="vertical-align: middle; margin-right: 0.35rem; color: #10b981;"></i> Daftar Ujian Anda
+    <i class="ri-dashboard-3-fill" style="vertical-align: middle; margin-right: 0.35rem; color: #10b981;"></i>
+    {{ $ruangAktifInfo['nama'] ?? 'Daftar Ujian Anda' }}
 @endsection
-@section('page-subtitle', 'Pilih Ujian Aktif Sesuai Jadwal Kelas Anda')
+@section('page-subtitle', $user->isPesertaUmum() ? 'Pilih Latihan Sesuai Program Anda' : 'Ujian Mata Kuliah & Latihan Lainnya')
 
 @section('content')
-    <!-- Student Greeting Banner -->
+    <!-- Greeting Banner -->
     <div class="card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, #5f1223, #8f2238); color: #fff; border: 0;">
         <div class="card-body" style="padding: 1.5rem 1.75rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
             <div>
                 <div style="font-size: 0.85rem; color: #6ee7b7; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">
-                    Portal Ujian &bull; Kelas: {{ $user->kelas?->nama ?? 'Umum' }}
+                    {{ $user->isPesertaUmum() ? 'Portal Peserta Latihan' : 'Portal Ujian Mahasiswa' }} &bull; Kelas: {{ $user->kelas?->nama ?? 'Belum Dialokasikan' }}
                 </div>
                 <h2 style="color: #fff; margin: 0 0 0.35rem; font-size: 1.35rem;">Halo, {{ $user->name }}!</h2>
                 <p style="color: #cbd5e1; margin: 0; font-size: 0.88rem;">
-                    NIM/No. Peserta: <strong style="color: #fff;">{{ $user->username }}</strong> &bull; Pastikan koneksi internet stabil dan gunakan peramban terkini saat mengikuti ujian.
+                    {{ $user->isPesertaUmum() ? 'NIK / No. Peserta' : 'NIM / No. Peserta' }}: <strong style="color: #fff;">{{ $user->username }}</strong> &bull; Pastikan koneksi internet stabil dan gunakan peramban terkini saat mengikuti ujian.
                 </p>
             </div>
             <div>
@@ -27,10 +28,93 @@
         </div>
     </div>
 
+    @if(empty($ruangList))
+        <div class="card" style="margin-bottom: 1.5rem;">
+            <div class="card-body empty" style="padding: 2.5rem 1rem;">
+                <i class="ri-information-line" style="font-size: 2.75rem; color: #f59e0b; display: block; margin-bottom: 0.5rem;"></i>
+                <h3 style="color: #1e293b; margin-bottom: 0.25rem;">Belum Ada Program Latihan Aktif</h3>
+                <p class="text-xs text-muted" style="margin: 0;">
+                    Akun Anda belum dialokasikan ke program latihan atau kelas. Silakan hubungi Admin.
+                </p>
+            </div>
+        </div>
+    @elseif(!$user->isPesertaUmum())
+        @php
+            $ruangKuliah = collect($ruangList)->firstWhere('slug', 'kuliah');
+            $ruangLatihan = collect($ruangList)->where('is_latihan', true)->values();
+        @endphp
+        <div style="margin-bottom: 1.5rem;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.9rem;">
+                @if($ruangKuliah)
+                    @php
+                        $cntKuliah = $ujianPerRuang->get('kuliah', collect())->count();
+                        $isAktifKuliah = $ruangAktif === 'kuliah';
+                    @endphp
+                    <a href="{{ route('mhs.dashboard', ['ruang' => 'kuliah']) }}"
+                       style="display: flex; align-items: center; gap: 0.9rem; padding: 1rem 1.15rem; border-radius: 14px; text-decoration: none; border: 2px solid {{ $isAktifKuliah ? '#5f1223' : '#e2e8f0' }}; background: {{ $isAktifKuliah ? '#fbf3f5' : '#ffffff' }}; transition: all 0.15s;">
+                        <div style="width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 1.3rem; flex-shrink: 0; background: {{ $isAktifKuliah ? '#5f1223' : '#f1f5f9' }}; color: {{ $isAktifKuliah ? '#ffffff' : '#475569' }};">
+                            <i class="{{ $ruangKuliah['ikon'] }}"></i>
+                        </div>
+                        <div style="min-width: 0; flex: 1;">
+                            <div style="font-weight: 700; color: #0f172a; font-size: 0.96rem;">{{ $ruangKuliah['nama'] }}</div>
+                            <div class="text-xs text-muted">{{ $cntKuliah }} ujian aktif</div>
+                        </div>
+                    </a>
+                @endif
+            </div>
+
+            @if($ruangLatihan->isNotEmpty())
+                <div style="margin-top: 1.1rem;">
+                    <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.55rem;">
+                        <i class="ri-apps-2-line" style="color: #2f6f4f;"></i> Latihan Lainnya
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem;">
+                        @foreach($ruangLatihan as $rl)
+                            @php
+                                $cntRl = $ujianPerRuang->get($rl['slug'], collect())->count();
+                                $isAktifRl = $ruangAktif === $rl['slug'];
+                            @endphp
+                            <a href="{{ route('mhs.dashboard', ['ruang' => $rl['slug']]) }}"
+                               style="display: flex; align-items: center; gap: 0.85rem; padding: 0.9rem 1.1rem; border-radius: 14px; text-decoration: none; border: 2px solid {{ $isAktifRl ? '#2f6f4f' : '#e2e8f0' }}; background: {{ $isAktifRl ? '#f0fdf4' : '#ffffff' }}; transition: all 0.15s;">
+                                <div style="width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 1.25rem; flex-shrink: 0; background: {{ $isAktifRl ? '#2f6f4f' : '#e8f3ec' }}; color: {{ $isAktifRl ? '#ffffff' : '#2f6f4f' }};">
+                                    <i class="{{ $rl['ikon'] }}"></i>
+                                </div>
+                                <div style="min-width: 0; flex: 1;">
+                                    <div style="font-weight: 700; color: #0f172a; font-size: 0.93rem;">{{ $rl['nama'] }}</div>
+                                    <div class="text-xs text-muted">{{ $cntRl }} simulasi aktif</div>
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+        </div>
+    @elseif(count($ruangList) > 1)
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; margin-bottom: 1.5rem;">
+            @foreach($ruangList as $rl)
+                @php
+                    $cntRl = $ujianPerRuang->get($rl['slug'], collect())->count();
+                    $isAktifRl = $ruangAktif === $rl['slug'];
+                @endphp
+                <a href="{{ route('mhs.dashboard', ['ruang' => $rl['slug']]) }}"
+                   style="display: flex; align-items: center; gap: 0.85rem; padding: 0.95rem 1.15rem; border-radius: 14px; text-decoration: none; border: 2px solid {{ $isAktifRl ? '#2f6f4f' : '#e2e8f0' }}; background: {{ $isAktifRl ? '#f0fdf4' : '#ffffff' }}; transition: all 0.15s;">
+                    <div style="width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 1.25rem; flex-shrink: 0; background: {{ $isAktifRl ? '#2f6f4f' : '#e8f3ec' }}; color: {{ $isAktifRl ? '#ffffff' : '#2f6f4f' }};">
+                        <i class="{{ $rl['ikon'] }}"></i>
+                    </div>
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-weight: 700; color: #0f172a; font-size: 0.94rem;">{{ $rl['nama'] }}</div>
+                        <div class="text-xs text-muted">{{ $cntRl }} simulasi aktif</div>
+                    </div>
+                </a>
+            @endforeach
+        </div>
+    @endif
+
     <!-- Active Exams Grid -->
-    <div style="margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between;">
+    <div style="margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
         <h2 style="font-size: 1.15rem; color: #1e293b; font-weight: 700; margin: 0;">
-            <i class="ri-calendar-event-line" style="color: #2f6f4f;"></i> Ujian yang Tersedia untuk Kelas Anda
+            <i class="ri-calendar-event-line" style="color: #2f6f4f;"></i>
+            {{ $ruangAktifInfo ? $ruangAktifInfo['nama'] . ' yang Tersedia' : 'Ujian yang Tersedia' }}
         </h2>
         <span class="badge badge-blue">{{ $ujian->count() }} Ujian Ditemukan</span>
     </div>

@@ -132,6 +132,14 @@
                                 </td>
                                 <td>
                                     <div style="font-weight: 600; color: #1e293b;">{{ $m->name }}</div>
+                                    <div style="display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 2px;">
+                                        @if($m->isPesertaUmum())
+                                            <span class="badge badge-blue" style="font-size: 0.68rem;">Peserta Latihan</span>
+                                        @endif
+                                        @foreach($m->kategoriLatihan as $kl)
+                                            <span class="badge" style="font-size: 0.68rem; background: #f0fdf4; color: #166534;">{{ $kl->nama }}</span>
+                                        @endforeach
+                                    </div>
                                     @if($m->email || $m->no_hp)
                                         <div class="text-xs text-muted" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 2px;">
                                             @if($m->no_hp)
@@ -171,7 +179,7 @@
                                     <div class="actions">
                                         <button type="button"
                                                 class="btn btn-sm {{ $m->is_active ? 'btn-outline' : 'btn-primary' }}"
-                                                onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }})"
+                                                onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }}, @js($m->jenis_peserta ?? 'mahasiswa'), @js($m->kategoriLatihan->pluck('id')->all()))"
                                                 title="Validasi Aktivasi &amp; Alokasi Kelas">
                                             <i class="ri-shield-check-line"></i> {{ $m->is_active ? 'Atur' : 'Validasi' }}
                                         </button>
@@ -302,9 +310,30 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="aktKelas" class="form-label">Alokasikan ke Kelas / Semester</label>
+                    <label for="aktKelas" class="form-label">Alokasikan ke Kelas / Kelompok</label>
                     <input type="text" name="kelas" id="aktKelas" class="form-control" list="listKelasOptions" placeholder="Kosongkan jika belum dialokasikan atau ketik nama kelas...">
-                    <div class="form-hint">Ketik nama kelas yang sudah ada atau nama baru untuk otomatis dibuat.</div>
+                    <div class="form-hint">Ketik nama kelas yang sudah ada atau nama baru untuk otomatis dibuat (mis. CAT-ASN-1, KPU-1).</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="aktJenisPeserta" class="form-label">Jenis Pengguna</label>
+                    <select name="jenis_peserta" id="aktJenisPeserta" class="form-select">
+                        <option value="mahasiswa">Mahasiswa Kampus (Ujian Kuliah + Latihan Lainnya)</option>
+                        <option value="umum">Peserta Latihan (Hanya Program Dipilih di Bawah)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Program Latihan yang Diakses</label>
+                    <input type="hidden" name="kategori_ids_submitted" value="1">
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+                        @foreach($kategoriLatihanList as $kl)
+                            <label class="check" style="padding: 0.35rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 0.82rem;">
+                                <input type="checkbox" name="kategori_ids[]" value="{{ $kl->id }}" class="akt-kategori-cb">
+                                <span>{{ $kl->nama }}</span>
+                            </label>
+                        @endforeach
+                    </div>
                 </div>
 
                 <div class="form-group" id="aktForceVerifyWrap" style="display: none;">
@@ -451,13 +480,18 @@
             });
         }
 
-        function bukaModalAktivasi(url, nama, username, email, noHp, kelasNama, isActive, emailVerified) {
+        function bukaModalAktivasi(url, nama, username, email, noHp, kelasNama, isActive, emailVerified, jenisPeserta, kategoriIds) {
             document.getElementById('formAktivasiMhs').action = url;
             document.getElementById('aktNama').textContent = nama;
             document.getElementById('aktUsername').textContent = username;
             document.getElementById('aktEmail').textContent = email;
             document.getElementById('aktNoHp').textContent = noHp;
             document.getElementById('aktKelas').value = kelasNama || '';
+            document.getElementById('aktJenisPeserta').value = jenisPeserta || 'mahasiswa';
+            const ids = Array.isArray(kategoriIds) ? kategoriIds.map(Number) : [];
+            document.querySelectorAll('.akt-kategori-cb').forEach(cb => {
+                cb.checked = ids.includes(Number(cb.value));
+            });
 
             const badge = document.getElementById('aktEmailBadge');
             const verifyWrap = document.getElementById('aktForceVerifyWrap');
