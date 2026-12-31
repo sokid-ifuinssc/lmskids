@@ -69,6 +69,10 @@
                     @enderror
                 </div>
 
+                @if($user->isAdmin())
+                    <a href="{{ route('admin.profil-publik') }}" class="btn btn-outline btn-block"><i class="ri-profile-line"></i> Atur Profil Publik (halaman depan)</a>
+                @endif
+
                 <hr style="border: 0; border-top: 1px dashed #e2e8f0; margin: 1.75rem 0 1.25rem;">
 
                 <div style="font-weight: 700; font-size: 0.95rem; color: #1e293b; margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.4rem;">

@@ -5,7 +5,7 @@
 @section('content')
     <div style="margin-bottom: 1.5rem; text-align: center;">
         <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0 0 0.35rem; color: #1e293b;">Selamat Datang</h2>
-        <p style="font-size: 0.85rem; color: #64748b; margin: 0;">Silakan masukkan NIM atau Username dan Kata Sandi</p>
+        <p style="font-size: 0.85rem; color: #64748b; margin: 0;">Masukkan NIM, email, atau username dan kata sandi</p>
     </div>
 
     @if(session('success'))
@@ -44,7 +44,7 @@
 
         <div class="form-group">
             <label for="username" class="form-label">
-                NIM / NIK / Username <span class="req">*</span>
+                NIM / Email / Username <span class="req">*</span>
             </label>
             <div style="position: relative;">
                 <input type="text"
@@ -52,7 +52,7 @@
                        id="username"
                        class="form-control @error('username') is-invalid @enderror"
                        value="{{ old('username') }}"
-                       placeholder="Masukkan NIM, NIK, atau Username"
+                       placeholder="NIM, email, atau username"
                        required
                        autofocus
                        style="padding-left: 2.4rem;">
@@ -72,7 +72,7 @@
                        name="password"
                        id="password"
                        class="form-control @error('password') is-invalid @enderror"
-                       placeholder="Kata sandi atau Nomor HP..."
+                       placeholder="Kata sandi"
                        required
                        style="padding-left: 2.4rem; padding-right: 2.5rem;">
                 <i class="ri-lock-password-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>

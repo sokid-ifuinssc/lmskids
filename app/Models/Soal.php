@@ -12,9 +12,14 @@ class Soal extends Model
 
     protected $fillable = [
         'mata_kuliah_id', 'tipe', 'pertanyaan',
-        'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d',
-        'kunci', 'kata_kunci', 'bobot',
+        'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'opsi_e',
+        'kunci', 'kata_kunci', 'bobot', 'bobot_opsi', 'subtes', 'pembahasan', 'gambar',
     ];
+
+    protected function casts(): array
+    {
+        return ['bobot_opsi' => 'array'];
+    }
 
     public function mataKuliah(): BelongsTo
     {
@@ -34,12 +39,23 @@ class Soal extends Model
     /** Opsi jawaban PG dalam bentuk ['A' => '...', ...] */
     public function opsi(): array
     {
-        return [
+        $opsi = [
             'A' => $this->opsi_a,
             'B' => $this->opsi_b,
             'C' => $this->opsi_c,
             'D' => $this->opsi_d,
         ];
+        if (trim((string) $this->opsi_e) !== '') {
+            $opsi['E'] = $this->opsi_e;
+        }
+
+        return $opsi;
+    }
+
+    /** Soal TKP: tiap opsi punya nilai sendiri, tidak ada benar/salah. */
+    public function isBerbobot(): bool
+    {
+        return $this->isPg() && ! empty($this->bobot_opsi);
     }
 
     /** Daftar kata kunci essay yang sudah dinormalisasi. */
@@ -55,6 +71,6 @@ class Soal extends Model
 
     public function getTipeLabelAttribute(): string
     {
-        return $this->tipe === 'pg' ? 'Pilihan Ganda' : 'Essay';
+        return $this->isPg() ? ($this->isBerbobot() ? 'Nilai per Opsi' : 'Pilihan Ganda') : 'Essay';
     }
 }

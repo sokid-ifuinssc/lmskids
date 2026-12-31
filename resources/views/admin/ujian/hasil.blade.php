@@ -13,7 +13,7 @@
             <div>
                 <h2 style="font-size: 1.2rem; margin: 0 0 0.35rem; color: #1e293b;">{{ $ujian->judul }}</h2>
                 <div class="text-xs text-muted">
-                    Mata Kuliah: <strong>{{ $ujian->mataKuliah->nama }}</strong> &bull;
+                    {{ $ujian->mataKuliah->sebutan }}: <strong>{{ $ujian->mataKuliah->nama }}</strong> &bull;
                     Kategori: <span class="badge badge-blue">{{ $ujian->label }}</span> &bull;
                     Total Soal: <strong>{{ $ujian->soal_count }} Soal</strong>
                 </div>
@@ -22,7 +22,7 @@
                 <a href="{{ route('admin.ujian.hasil.export', $ujian) }}" class="btn btn-outline btn-sm" style="color: #10b981; border-color: #a7f3d0; background: #ecfdf5;">
                     <i class="ri-file-excel-2-line"></i> Download Rekap Nilai Excel
                 </a>
-                <a href="{{ route('admin.ujian.index') }}" class="btn btn-outline btn-sm">
+                <a href="{{ route('admin.ujian.index', ['kategori' => $ujian->kategori]) }}" class="btn btn-outline btn-sm">
                     <i class="ri-arrow-left-line"></i> Kembali ke Daftar Ujian
                 </a>
             </div>
@@ -96,13 +96,14 @@
             <table class="table">
                 <thead>
                     <tr>
-                        <th style="width: 40px;">NO</th>
+                        <th style="width: 40px;">{{ $ujian->isPaket() ? 'PERINGKAT' : 'NO' }}</th>
                         <th>NIM</th>
                         <th>NAMA MAHASISWA</th>
                         <th>KELAS</th>
                         <th>STATUS</th>
                         <th>PELANGGARAN</th>
                         <th>NILAI AKHIR</th>
+                        @if($ujian->isPaket())<th>RINCIAN</th>@endif
                         <th>WAKTU SELESAI</th>
                         <th style="text-align: right;">AKSI</th>
                     </tr>
@@ -150,6 +151,16 @@
                                     <span class="text-xs text-muted">-</span>
                                 @endif
                             </td>
+                            @if($ujian->isPaket())
+                                <td>
+                                    @if($p?->lulus !== null)
+                                        <span class="badge {{ $p->lulus ? 'badge-green' : 'badge-red' }}">{{ $p->lulus ? 'Memenuhi ambang' : 'Belum memenuhi' }}</span>
+                                    @endif
+                                    @foreach($p?->rincian ?? [] as $r)
+                                        <div class="text-xs">{{ $r['nama'] }}: {{ $r['skor'] }} / {{ $r['maks'] }}</div>
+                                    @endforeach
+                                </td>
+                            @endif
                             <td>
                                 <div class="text-xs">
                                     {{ $p?->selesai_at ? $p->selesai_at->format('d/m/Y H:i') : '-' }}
@@ -176,7 +187,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="empty">Tidak ada mahasiswa yang terdaftar di kelas target ujian ini.</td>
+                            <td colspan="10" class="empty">Tidak ada mahasiswa yang terdaftar di kelas target ujian ini.</td>
                         </tr>
                     @endforelse
                 </tbody>

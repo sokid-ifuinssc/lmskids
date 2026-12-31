@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\JenisTes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,7 @@ class Ujian extends Model
         'kode', 'judul', 'mata_kuliah_id', 'jenis', 'cpmk_ke', 'durasi',
         'waktu_mulai', 'waktu_selesai', 'is_active', 'acak_soal',
         'tampilkan_nilai', 'max_pelanggaran', 'keterangan',
+        'aturan', 'nilai_minimum', 'tampilkan_pembahasan',
     ];
 
     protected function casts(): array
@@ -27,6 +29,9 @@ class Ujian extends Model
             'is_active' => 'boolean',
             'acak_soal' => 'boolean',
             'tampilkan_nilai' => 'boolean',
+            'tampilkan_pembahasan' => 'boolean',
+            'aturan' => 'array',
+            'nilai_minimum' => 'float',
         ];
     }
 
@@ -57,9 +62,76 @@ class Ujian extends Model
         return $this->hasMany(UjianPeserta::class);
     }
 
+    public function getKategoriAttribute(): string
+    {
+        return $this->mataKuliah?->kategori ?? JenisTes::KULIAH;
+    }
+
+    public function isPaket(): bool
+    {
+        return $this->kategori !== JenisTes::KULIAH;
+    }
+
+    public function isCpns(): bool
+    {
+        return $this->kategori === JenisTes::CPNS;
+    }
+
+    public function scopeKategori(Builder $query, string $kategori): Builder
+    {
+        return $query->whereHas('mataKuliah', fn ($q) => $q->where('kategori', $kategori));
+    }
+
+    /** Urutan subtes sesuai aturan; subtes di luar aturan diletakkan di akhir. */
+    public function posisiSubtes(?string $subtes): int
+    {
+        $i = array_search($subtes, array_column($this->aturan ?? [], 'nama'), true);
+
+        return $i === false ? 999 : $i;
+    }
+
+    /** Urutan soal untuk satu peserta: diacak, tetapi tes paket tetap berkelompok per subtes. */
+    public function susunUrutanSoal(): array
+    {
+        $soal = $this->soal()->get(['soal.id', 'soal.subtes']);
+        if ($this->acak_soal) {
+            $soal = $soal->shuffle();
+        }
+        if ($this->isPaket()) {
+            $soal = $soal->sortBy(fn ($s) => $this->posisiSubtes($s->subtes));
+        }
+
+        return $soal->pluck('id')->values()->all();
+    }
+
+    /** Perbandingan jumlah soal terpasang dengan aturan paket. */
+    public function komposisi(): array
+    {
+        $ada = $this->soal->countBy(fn ($s) => $s->subtes ?? '');
+
+        return array_map(fn ($a) => $a + ['terpasang' => $ada[$a['nama']] ?? 0], $this->aturan ?? []);
+    }
+
+    public function komposisiSesuai(): bool
+    {
+        $k = $this->komposisi();
+
+        return collect($k)->every(fn ($a) => $a['terpasang'] === (int) $a['jumlah'])
+            && $this->soal->count() === array_sum(array_column($k, 'jumlah'));
+    }
+
+    public function pembahasanTerbuka(): bool
+    {
+        return $this->tampilkan_pembahasan && now()->gt($this->waktu_selesai);
+    }
+
     /** Label untuk kolom legger, mis. "CPMK 1", "UTS", "UAS". */
     public function getLabelAttribute(): string
     {
+        if ($this->jenis === 'SIMULASI') {
+            return 'Simulasi ' . (JenisTes::LABEL[$this->kategori] ?? '');
+        }
+
         return $this->jenis === 'CPMK' ? 'CPMK ' . ($this->cpmk_ke ?: 1) : $this->jenis;
     }
 

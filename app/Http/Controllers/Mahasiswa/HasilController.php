@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MataKuliah;
 use App\Models\UjianPeserta;
 use App\Services\LeggerService;
+use App\Support\JenisTes;
 
 class HasilController extends Controller
 {
@@ -14,7 +15,7 @@ class HasilController extends Controller
         $user = auth()->user()->load('kelas');
 
         // Mata kuliah yang memiliki ujian untuk kelas atau peserta khusus mahasiswa
-        $mkList = MataKuliah::whereHas('ujian', fn ($q) => $q->untukMahasiswa($user))
+        $mkList = MataKuliah::kategori(JenisTes::KULIAH)->whereHas('ujian', fn ($q) => $q->untukMahasiswa($user))
             ->orderBy('nama')->get();
 
         $rekap = $mkList->map(function ($mk) use ($legger, $user) {

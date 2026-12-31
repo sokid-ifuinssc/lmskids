@@ -12,11 +12,11 @@
         <div class="card-body" style="padding: 1.5rem 1.75rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
             <div>
                 <div style="font-size: 0.85rem; color: #6ee7b7; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">
-                    Portal Ujian Mahasiswa &bull; Kelas: {{ $user->kelas?->nama ?? 'Umum' }}
+                    Portal Ujian &bull; Kelas: {{ $user->kelas?->nama ?? 'Umum' }}
                 </div>
                 <h2 style="color: #fff; margin: 0 0 0.35rem; font-size: 1.35rem;">Halo, {{ $user->name }}!</h2>
                 <p style="color: #cbd5e1; margin: 0; font-size: 0.88rem;">
-                    NIM: <strong style="color: #fff;">{{ $user->username }}</strong> &bull; Pastikan koneksi internet stabil dan gunakan peramban terkini saat mengikuti ujian.
+                    NIM/No. Peserta: <strong style="color: #fff;">{{ $user->username }}</strong> &bull; Pastikan koneksi internet stabil dan gunakan peramban terkini saat mengikuti ujian.
                 </p>
             </div>
             <div>
@@ -58,7 +58,7 @@
                                 {{ $u->judul }}
                             </h3>
                             <div class="text-xs text-muted" style="margin-top: 2px;">
-                                Mata Kuliah: <strong>{{ $u->mataKuliah->nama }}</strong> (<span class="mono">{{ $u->kode }}</span>)
+                                {{ $u->mataKuliah->sebutan }}: <strong>{{ $u->mataKuliah->nama }}</strong> (<span class="mono">{{ $u->kode }}</span>)
                             </div>
                         </div>
 

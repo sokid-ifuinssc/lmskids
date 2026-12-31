@@ -12,6 +12,7 @@ use App\Models\UjianPeserta;
 use App\Models\User;
 use App\Services\ExcelService;
 use App\Services\PenilaianService;
+use App\Support\JenisTes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -20,8 +21,10 @@ class UjianController extends Controller
 {
     public function index(Request $request)
     {
+        $kategori = JenisTes::dari($request->kategori);
         $ujian = Ujian::with(['mataKuliah', 'kelas'])
             ->withCount(['soal', 'peserta', 'pesertaKhusus'])
+            ->kategori($kategori)
             ->when($request->mk, fn ($q, $v) => $q->where('mata_kuliah_id', $v))
             ->when($request->jenis, fn ($q, $v) => $q->where('jenis', $v))
             ->latest('waktu_mulai')
@@ -29,7 +32,8 @@ class UjianController extends Controller
 
         return view('admin.ujian.index', [
             'ujian' => $ujian,
-            'mkList' => MataKuliah::orderBy('nama')->get(),
+            'kategori' => $kategori,
+            'mkList' => MataKuliah::kategori($kategori)->orderBy('nama')->get(),
             'kelasList' => Kelas::orderBy('nama')->get(),
             'mahasiswaList' => User::mahasiswa()->with('kelas')->orderBy('kelas_id')->orderBy('username')->get(),
         ]);
@@ -50,19 +54,26 @@ class UjianController extends Controller
     {
         return view('admin.ujian.edit', [
             'ujian' => $ujian->load(['kelas', 'pesertaKhusus']),
-            'mkList' => MataKuliah::orderBy('nama')->get(),
+            'mkList' => MataKuliah::kategori($ujian->kategori)->orderBy('nama')->get(),
             'kelasList' => Kelas::orderBy('nama')->get(),
             'mahasiswaList' => User::mahasiswa()->with('kelas')->orderBy('kelas_id')->orderBy('username')->get(),
         ]);
     }
 
-    public function update(Request $request, Ujian $ujian)
+    public function update(Request $request, Ujian $ujian, PenilaianService $penilaian)
     {
-        $ujian->update($this->validated($request, $ujian->id));
+        $ujian->update($this->validated($request, $ujian));
         $ujian->kelas()->sync($request->input('kelas_ids', []));
         $ujian->pesertaKhusus()->sync($request->input('user_ids', []));
 
-        return redirect()->route('admin.ujian.index')->with('success', 'Ujian diperbarui.');
+        // Ambang/nilai minimum mungkin berubah: hitung ulang tes paket yang sudah selesai
+        $ujian->refresh();
+        if ($ujian->isPaket()) {
+            $ujian->peserta()->where('status', 'selesai')->get()
+                ->each(fn ($p) => $penilaian->hitungNilai($p));
+        }
+
+        return redirect()->route('admin.ujian.index', ['kategori' => $ujian->kategori])->with('success', 'Ujian diperbarui.');
     }
 
     public function destroy(Ujian $ujian)
@@ -84,16 +95,27 @@ class UjianController extends Controller
         }
         $ujian->update(['is_active' => ! $ujian->is_active]);
 
+        if ($ujian->is_active && $ujian->isPaket() && ! $ujian->komposisiSesuai()) {
+            session()->flash('warning', 'Perhatian: jumlah soal per subtes belum sesuai aturan paket. Periksa di menu Soal.');
+        }
+
         return back()->with('success', 'Ujian ' . ($ujian->is_active ? 'diaktifkan' : 'dinonaktifkan') . '.');
     }
 
-    private function validated(Request $request, ?int $ignoreId = null): array
+    private function validated(Request $request, ?Ujian $lama = null): array
     {
+        $ignoreId = $lama?->id;
+        $paket = MataKuliah::find($request->input('mata_kuliah_id'));
+        $isPaket = (bool) $paket?->isPaket();
+        if ($isPaket) {
+            $request->merge(['jenis' => 'SIMULASI', 'cpmk_ke' => null]);
+        }
+
         $data = $request->validate([
             'kode' => ['required', 'string', 'max:30', Rule::unique('ujian', 'kode')->ignore($ignoreId)],
             'judul' => 'required|string|max:255',
             'mata_kuliah_id' => 'required|exists:mata_kuliah,id',
-            'jenis' => 'required|in:CPMK,UTS,UAS',
+            'jenis' => $isPaket ? 'required|in:SIMULASI' : 'required|in:CPMK,UTS,UAS',
             'cpmk_ke' => 'nullable|required_if:jenis,CPMK|integer|min:1|max:20',
             'durasi' => 'required|integer|min:1|max:600',
             'waktu_mulai' => 'required|date',
@@ -104,7 +126,8 @@ class UjianController extends Controller
             'user_ids' => 'nullable|array|required_without:kelas_ids',
             'user_ids.*' => [Rule::exists('users', 'id')->where('role', 'mahasiswa')],
             'keterangan' => 'nullable|string',
-        ], [
+            'nilai_minimum' => 'nullable|numeric|min:0|max:9999',
+        ] + PaketController::aturanRules(false), [
             'kelas_ids.required_without' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
             'user_ids.required_without' => 'Pilih minimal satu kelas tujuan atau satu mahasiswa peserta.',
         ], [
@@ -118,6 +141,20 @@ class UjianController extends Controller
         $data['cpmk_ke'] = $data['jenis'] === 'CPMK' ? $data['cpmk_ke'] : null;
         $data['acak_soal'] = $request->boolean('acak_soal');
         $data['tampilkan_nilai'] = $request->boolean('tampilkan_nilai');
+        $data['tampilkan_pembahasan'] = $isPaket && $request->boolean('tampilkan_pembahasan');
+        $data['nilai_minimum'] = $isPaket ? ($data['nilai_minimum'] ?? null) : null;
+
+        // Aturan disalin dari paket saat ujian dibuat, lalu berdiri sendiri
+        $gantiPaket = $lama && $lama->mata_kuliah_id !== (int) $data['mata_kuliah_id'];
+        if (! $isPaket) {
+            $data['aturan'] = null;
+        } elseif ($lama && ! $gantiPaket && ! empty($data['aturan'])) {
+            $data['aturan'] = PaketController::rapikanAturan($data['aturan']);
+        } elseif ($lama && ! $gantiPaket) {
+            unset($data['aturan']);
+        } else {
+            $data['aturan'] = $paket->aturan;
+        }
 
         return $data;
     }
@@ -130,7 +167,7 @@ class UjianController extends Controller
         $terpasang = $ujian->soal->pluck('id');
 
         // Daftar semua mata kuliah beserta jumlah soal di bank untuk pengelompokan/filter
-        $mkList = MataKuliah::withCount('soal')->orderBy('nama')->get();
+        $mkList = MataKuliah::kategori($ujian->kategori)->withCount('soal')->orderBy('nama')->get();
 
         // Default filter: mata kuliah ujian ini, agar soal dari MK lain tersembunyi secara default.
         // User juga bisa mengganti pilihan jika ingin mengambil dari bank soal MK lain (misal: Cyberculture).
@@ -138,7 +175,8 @@ class UjianController extends Controller
 
         $bankQuery = Soal::with('mataKuliah')
             ->whereNotIn('id', $terpasang)
-            ->when($selectedMk !== 'all', fn ($q) => $q->where('mata_kuliah_id', $selectedMk))
+            ->whereIn('mata_kuliah_id', $selectedMk === 'all' ? $mkList->pluck('id') : [$selectedMk])
+            ->when($request->subtes, fn ($q, $v) => $q->where('subtes', $v))
             ->when($request->tipe, fn ($q, $v) => $q->where('tipe', $v))
             ->when($request->q, fn ($q, $v) => $q->where('pertanyaan', 'like', "%$v%"));
 
@@ -180,7 +218,12 @@ class UjianController extends Controller
             'mata_kuliah_id' => 'nullable|exists:mata_kuliah,id',
             'jumlah_pg' => 'nullable|integer|min:0|max:500',
             'jumlah_essay' => 'nullable|integer|min:0|max:100',
+            'komposisi' => 'nullable|array',
+            'komposisi.*' => 'nullable|integer|min:0|max:300',
         ]);
+        if ($ujian->isPaket()) {
+            return $this->generatePerSubtes($ujian, $data);
+        }
         $targetMkId = $data['mata_kuliah_id'] ?? $ujian->mata_kuliah_id;
         $terpasang = $ujian->soal()->pluck('soal.id');
 
@@ -199,16 +242,37 @@ class UjianController extends Controller
         return back()->with('success', "Generate selesai: $n soal diambil acak dari bank soal.");
     }
 
+    /** Ambil acak dari bank soal sesuai jumlah per subtes/topik. */
+    private function generatePerSubtes(Ujian $ujian, array $data)
+    {
+        $mkId = $data['mata_kuliah_id'] ?? $ujian->mata_kuliah_id;
+        $terpasang = $ujian->soal()->pluck('soal.id');
+        $ids = $kurang = [];
+
+        foreach ($ujian->aturan ?? [] as $i => $a) {
+            $n = (int) ($data['komposisi'][$i] ?? 0);
+            if ($n < 1) {
+                continue;
+            }
+            $ambil = Soal::where('mata_kuliah_id', $mkId)->where('subtes', $a['nama'])
+                ->whereNotIn('id', $terpasang)->inRandomOrder()->limit($n)->pluck('id')->all();
+            if (count($ambil) < $n) {
+                $kurang[] = $a['nama'] . ' kurang ' . ($n - count($ambil)) . ' soal';
+            }
+            $ids = array_merge($ids, $ambil);
+        }
+        $n = $this->attach($ujian, $ids);
+        if ($kurang) {
+            session()->flash('warning', 'Bank soal belum cukup: ' . implode(', ', $kurang) . '.');
+        }
+
+        return back()->with('success', "Generate selesai: $n soal diambil acak dari bank soal.");
+    }
+
     public function storeSoalBaru(Request $request, Ujian $ujian)
     {
         $request->merge(['mata_kuliah_id' => $ujian->mata_kuliah_id]);
-        $data = $request->validate(SoalController::rules(), [], SoalController::attributes());
-        if ($data['tipe'] === 'essay') {
-            $data = array_merge($data, ['opsi_a' => null, 'opsi_b' => null, 'opsi_c' => null, 'opsi_d' => null, 'kunci' => null]);
-        } else {
-            $data['kata_kunci'] = null;
-        }
-        $soal = Soal::create($data);
+        $soal = Soal::create(SoalController::dataSoal($request));
         $this->attach($ujian, [$soal->id]);
 
         return back()->with('success', 'Soal baru disimpan ke bank soal dan ditambahkan ke ujian.');
@@ -239,6 +303,11 @@ class UjianController extends Controller
         $mahasiswa = $ujian->targetMahasiswaQuery($filterKelasIds)->get();
         $peserta = UjianPeserta::where('ujian_id', $ujian->id)->get()->keyBy('user_id');
 
+        if ($ujian->isPaket()) {
+            // Tes paket ditampilkan sebagai peringkat
+            $mahasiswa = $mahasiswa->sortByDesc(fn ($m) => (float) ($peserta->get($m->id)?->nilai ?? -1))->values();
+        }
+
         $ringkas = [
             'total' => $mahasiswa->count(),
             'selesai' => $peserta->where('status', 'selesai')->whereIn('user_id', $mahasiswa->pluck('id'))->count(),
@@ -255,19 +324,29 @@ class UjianController extends Controller
         $mahasiswa = $ujian->targetMahasiswaQuery()->get();
         $peserta = UjianPeserta::where('ujian_id', $ujian->id)->get()->keyBy('user_id');
 
-        $rows = $mahasiswa->values()->map(function ($m, $i) use ($peserta) {
+        $subtes = $ujian->isPaket() ? array_column($ujian->aturan ?? [], 'nama') : [];
+        if ($ujian->isPaket()) {
+            $mahasiswa = $mahasiswa->sortByDesc(fn ($m) => (float) ($peserta->get($m->id)?->nilai ?? -1));
+        }
+
+        $rows = $mahasiswa->values()->map(function ($m, $i) use ($peserta, $subtes, $ujian) {
             $p = $peserta->get($m->id);
 
-            return [
+            $skor = array_column($p?->rincian ?? [], 'skor', 'nama');
+            $tambahan = $ujian->isPaket()
+                ? array_merge(array_map(fn ($s) => $skor[$s] ?? '', $subtes), [$p?->lulus === null ? '' : ($p->lulus ? 'Memenuhi' : 'Tidak memenuhi')])
+                : [];
+
+            return array_merge([
                 $i + 1, $m->username, $m->name, $m->kelas?->nama,
                 $p ? ($p->isSelesai() ? 'Selesai' : ($p->isMenunggu() ? 'Siap Lanjut' : 'Berlangsung')) : 'Belum ikut',
                 $p?->nilai ?? '', $p?->pelanggaran ?? '', $p?->selesai_at?->format('d/m/Y H:i') ?? '', $p?->catatan ?? '',
-            ];
+            ], $tambahan);
         })->all();
 
         return $excel->download(
             'hasil_' . $ujian->kode . '.xlsx',
-            ['No', 'NIM', 'Nama', 'Kelas', 'Status', 'Nilai', 'Pelanggaran', 'Selesai', 'Catatan'],
+            array_merge(['No', 'NIM', 'Nama', 'Kelas', 'Status', 'Nilai', 'Pelanggaran', 'Selesai', 'Catatan'], $ujian->isPaket() ? [...$subtes, 'Ambang Batas'] : []),
             $rows,
             'Hasil',
             [$ujian->judul . ' - ' . $ujian->mataKuliah->nama . ' (' . $ujian->label . ')']

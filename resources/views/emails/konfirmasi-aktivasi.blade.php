@@ -14,8 +14,8 @@
 
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px; line-height: 1.7;">
             <div><strong>Nama:</strong> {{ $user->name }}</div>
-            <div><strong>Username (NIK):</strong> {{ $user->nik ?? $user->username }}</div>
-            <div><strong>Password Awal:</strong> Nomor HP yang Anda daftarkan</div>
+            <div><strong>Login:</strong> {{ $user->email }} atau {{ $user->username }}</div>
+            <div><strong>Password:</strong> yang Anda buat saat mendaftar</div>
             <div><strong>Email:</strong> {{ $user->email }}</div>
         </div>
 

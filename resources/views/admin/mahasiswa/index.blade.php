@@ -99,6 +99,7 @@
             <input type="hidden" name="kelas" value="{{ request('kelas') }}">
             <input type="hidden" name="status" value="{{ request('status') }}">
             <input type="hidden" name="q" value="{{ request('q') }}">
+        </form>
 
             <!-- Table of Users -->
             <div class="table-wrap">
@@ -119,7 +120,7 @@
                         @forelse($mahasiswa as $m)
                             <tr>
                                 <td style="text-align: center;">
-                                    <input type="checkbox" name="ids[]" value="{{ $m->id }}" class="check-item-mhs" onchange="updateMhsSelection()">
+                                    <input type="checkbox" name="ids[]" value="{{ $m->id }}" class="check-item-mhs" form="formBulkDeleteMhs" onchange="updateMhsSelection()">
                                 </td>
                                 <td>
                                     <strong class="mono" style="color: #275e43; font-size: 0.9rem;">
@@ -205,7 +206,6 @@
                     </tbody>
                 </table>
             </div>
-        </form>
 
         <form id="formImpersonateMhs" method="POST" style="display: none;">
             @csrf

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\MataKuliah;
+use App\Support\JenisTes;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -11,7 +12,7 @@ class MataKuliahController extends Controller
 {
     public function index()
     {
-        $matakuliah = MataKuliah::withCount(['soal', 'ujian'])->orderBy('nama')->get();
+        $matakuliah = MataKuliah::kategori(JenisTes::KULIAH)->withCount(['soal', 'ujian'])->orderBy('nama')->get();
 
         return view('admin.matakuliah.index', compact('matakuliah'));
     }

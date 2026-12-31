@@ -19,7 +19,7 @@
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-brand">
                 <img class="brand-img" src="{{ asset('images/logo.png') }}" alt="LMS Kids by SOKID">
-                <div class="brand-sub">{{ auth()->user()->isAdmin() ? 'Dashboard Dosen' : 'Portal Mahasiswa' }}</div>
+                <div class="brand-sub">{{ auth()->user()->isAdmin() ? 'Dashboard Dosen' : 'Portal Peserta' }}</div>
             </div>
 
             <!-- User Profile Card -->
@@ -29,7 +29,7 @@
                 </div>
                 <div style="min-width: 0;">
                     <div class="name">{{ auth()->user()->name }}</div>
-                    <div class="meta">{{ auth()->user()->isAdmin() ? 'NIP: ' : 'NIM: ' }}{{ auth()->user()->username }}</div>
+                    <div class="meta">{{ auth()->user()->isAdmin() ? 'NIP: ' : 'NIM/No. Peserta: ' }}{{ auth()->user()->username }}</div>
                     @if(auth()->user()->isMahasiswa() && auth()->user()->kelas)
                         <div class="meta" style="color: #6ee7b7; font-weight: 500;">Kelas: {{ auth()->user()->kelas->nama }}</div>
                     @endif
@@ -40,10 +40,18 @@
             <nav class="nav">
                 @if(auth()->user()->isAdmin())
                     <div class="nav-label">Menu Dosen</div>
-                    <a href="{{ route('admin.ujian.index') }}" class="{{ request()->routeIs('admin.ujian.*') ? 'active' : '' }}">
-                        <i class="ri-file-list-3-line"></i>
-                        <span>Kelola Ujian</span>
-                    </a>
+                    @php
+                        $ujianAktif = request()->route('ujian');
+                        $katAktif = $ujianAktif instanceof \App\Models\Ujian
+                            ? $ujianAktif->kategori
+                            : \App\Support\JenisTes::dari(request('kategori'));
+                    @endphp
+                    @foreach(['kuliah' => ['Ujian Mata Kuliah', 'ri-file-list-3-line'], 'cpns' => ['Ujian CPNS', 'ri-government-line'], 'kepemiluan' => ['Ujian Kepemiluan', 'ri-scales-3-line']] as $kat => [$labelKat, $ikonKat])
+                        <a href="{{ route('admin.ujian.index', $kat === 'kuliah' ? [] : ['kategori' => $kat]) }}" class="{{ request()->routeIs('admin.ujian.*') && $katAktif === $kat ? 'active' : '' }}">
+                            <i class="{{ $ikonKat }}"></i>
+                            <span>{{ $labelKat }}</span>
+                        </a>
+                    @endforeach
                     <a href="{{ route('admin.monitoring.index') }}" class="{{ request()->routeIs('admin.monitoring.*') ? 'active' : '' }}">
                         <i class="ri-radar-line"></i>
                         <span>Monitoring Ujian</span>
@@ -66,13 +74,21 @@
                         <i class="ri-book-read-line"></i>
                         <span>Mata Kuliah</span>
                     </a>
+                    <a href="{{ route('admin.paket.index') }}" class="{{ request()->routeIs('admin.paket.*') ? 'active' : '' }}">
+                        <i class="ri-folder-settings-line"></i>
+                        <span>Paket Tes</span>
+                    </a>
                     <a href="{{ route('admin.kelas.index') }}" class="{{ request()->routeIs('admin.kelas.*') ? 'active' : '' }}">
                         <i class="ri-community-line"></i>
-                        <span>Kelola Kelas</span>
+                        <span>Kelas & Kelompok</span>
                     </a>
                     <a href="{{ route('admin.rekap') }}" class="{{ request()->routeIs('admin.rekap*') ? 'active' : '' }}">
                         <i class="ri-bar-chart-box-line"></i>
                         <span>Laporan Nilai</span>
+                    </a>
+                    <a href="{{ route('admin.profil-publik') }}" class="{{ request()->routeIs('admin.profil-publik') ? 'active' : '' }}">
+                        <i class="ri-profile-line"></i>
+                        <span>Profil Publik</span>
                     </a>
                     <a href="{{ route('profil') }}" class="{{ request()->routeIs('profil') ? 'active' : '' }}">
                         <i class="ri-user-settings-line"></i>

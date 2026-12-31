@@ -13,6 +13,7 @@ class UjianPeserta extends Model
     protected $fillable = [
         'ujian_id', 'user_id', 'mulai_at', 'batas_at', 'selesai_at',
         'status', 'sisa_detik', 'bebas_jadwal', 'pelanggaran', 'urutan_soal', 'nilai', 'catatan',
+        'rincian', 'lulus',
     ];
 
     protected function casts(): array
@@ -25,6 +26,8 @@ class UjianPeserta extends Model
             'bebas_jadwal' => 'boolean',
             'urutan_soal' => 'array',
             'nilai' => 'decimal:2',
+            'rincian' => 'array',
+            'lulus' => 'boolean',
         ];
     }
 

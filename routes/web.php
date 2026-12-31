@@ -2,9 +2,12 @@
 
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\Mahasiswa;
 use App\Http\Controllers\ProfilController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/', BerandaController::class)->name('home');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -18,12 +21,6 @@ Route::middleware('guest')->group(function () {
 Route::get('/aktivasi-email/{token}', [AuthController::class, 'verifyEmail'])->name('email.verify');
 
 Route::middleware('auth')->group(function () {
-    Route::get('/', function () {
-        return auth()->user()->isAdmin()
-            ? redirect()->route('admin.dashboard')
-            : redirect()->route('mhs.dashboard');
-    })->name('home');
-
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('/kembali-ke-admin', [AuthController::class, 'leaveImpersonate'])->name('impersonate.leave');
     Route::get('/profil', [ProfilController::class, 'edit'])->name('profil');
@@ -52,6 +49,14 @@ Route::middleware('auth')->group(function () {
         // Mata kuliah
         Route::resource('matakuliah', Admin\MataKuliahController::class)->except(['show', 'create', 'edit'])
             ->parameters(['matakuliah' => 'matakuliah']);
+
+        // Paket tes CPNS & Kepemiluan
+        Route::post('paket/siapkan', [Admin\PaketController::class, 'siapkan'])->name('paket.siapkan');
+        Route::resource('paket', Admin\PaketController::class)->except(['show'])->parameters(['paket' => 'paket']);
+
+        // Profil publik (halaman depan)
+        Route::get('profil-publik', [Admin\ProfilPublikController::class, 'edit'])->name('profil-publik');
+        Route::put('profil-publik', [Admin\ProfilPublikController::class, 'update'])->name('profil-publik.update');
 
         // Bank soal
         Route::get('soal/template/{tipe}', [Admin\SoalController::class, 'template'])->name('soal.template');
@@ -95,6 +100,7 @@ Route::middleware('auth')->group(function () {
         Route::post('ujian/{ujian}/pelanggaran', [Mahasiswa\UjianController::class, 'pelanggaran'])->name('ujian.pelanggaran');
         Route::post('ujian/{ujian}/selesai', [Mahasiswa\UjianController::class, 'selesai'])->name('ujian.selesai');
         Route::get('ujian/{ujian}/hasil', [Mahasiswa\UjianController::class, 'hasil'])->name('ujian.hasil');
+        Route::get('ujian/{ujian}/pembahasan', [Mahasiswa\UjianController::class, 'pembahasan'])->name('ujian.pembahasan');
         Route::get('hasil', [Mahasiswa\HasilController::class, 'index'])->name('hasil');
     });
 });

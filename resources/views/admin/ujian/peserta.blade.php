@@ -40,7 +40,7 @@
                     <div style="font-size: 1.7rem; font-weight: 800; color: #10b981; line-height: 1.1;">
                         {{ $peserta->nilai !== null ? number_format($peserta->nilai, 1) : '-' }}
                     </div>
-                    <div class="text-xs text-muted">Skala 0 - 100</div>
+                    <div class="text-xs text-muted">{{ $ujian->isCpns() ? 'Jumlah skor' : 'Skala 0 - 100' }}</div>
                 </div>
 
                 <a href="{{ route('admin.ujian.hasil', $ujian) }}" class="btn btn-outline btn-sm">
@@ -62,7 +62,7 @@
                     $ansText = $j?->jawaban;
                 @endphp
 
-                <div class="card" style="margin-bottom: 0.5rem; border-left: 4px solid {{ $s->isPg() ? ($j?->is_benar ? '#10b981' : '#ef4444') : '#f59e0b' }};">
+                <div class="card" style="margin-bottom: 0.5rem; border-left: 4px solid {{ $s->isPg() ? ($s->isBerbobot() ? '#2f6a9e' : ($j?->is_benar ? '#10b981' : '#ef4444')) : '#f59e0b' }};">
                     <div class="card-header" style="background: #fafafa; padding: 0.75rem 1.25rem;">
                         <div style="display: flex; align-items: center; gap: 0.6rem;">
                             <span style="font-weight: 700; color: #475569; font-size: 0.95rem;">Nomor {{ $idx + 1 }}</span>
@@ -73,7 +73,9 @@
                         </div>
 
                         <div>
-                            @if($s->isPg())
+                            @if($s->isBerbobot())
+                                <span class="badge badge-blue" style="font-size: 0.8rem;">Skor: {{ (float) ($j?->skor ?? 0) }} / {{ $s->bobot }}</span>
+                            @elseif($s->isPg())
                                 @if($j?->is_benar)
                                     <span class="badge badge-green" style="font-size: 0.8rem;"><i class="ri-checkbox-circle-fill"></i> Jawaban Benar (+{{ $s->bobot }})</span>
                                 @else
@@ -92,19 +94,23 @@
                         <!-- Pertanyaan -->
                         <div style="font-size: 0.95rem; font-weight: 600; color: #1e293b; margin-bottom: 1rem; line-height: 1.5;">
                             {!! nl2br(e($s->pertanyaan)) !!}
+                            @include('partials.gambar-soal')
                         </div>
 
                         @if($s->isPg())
                             <!-- Jawaban Pilihan Ganda -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.75rem;">
-                                @foreach(['A' => $s->opsi_a, 'B' => $s->opsi_b, 'C' => $s->opsi_c, 'D' => $s->opsi_d] as $opt => $txt)
+                                @foreach($s->opsi() as $opt => $txt)
                                     @php
-                                        $isKey = strtoupper($s->kunci) === $opt;
+                                        $isKey = strtoupper((string) $s->kunci) === $opt;
                                         $isChosen = strtoupper((string) $ansText) === $opt;
                                         $bg = '#fff';
                                         $border = '#e2e8f0';
                                         $icon = '';
-                                        if ($isKey && $isChosen) {
+                                        if ($s->isBerbobot()) {
+                                            $icon = 'Nilai ' . $s->bobot_opsi[$opt] . ($isChosen ? ' (dipilih peserta)' : '');
+                                            if ($isChosen) { $bg = '#eef5fb'; $border = '#93c5fd'; }
+                                        } elseif ($isKey && $isChosen) {
                                             $bg = '#dcfce7'; $border = '#86efac'; $icon = '✅ Kunci & Dipilih Mahasiswa';
                                         } elseif ($isKey) {
                                             $bg = '#dcfce7'; $border = '#86efac'; $icon = '🔑 Kunci Jawaban Benar';
@@ -123,7 +129,7 @@
                                 @endforeach
                             </div>
                             <div class="text-xs text-muted">
-                                Mahasiswa memilih: <strong>{{ $ansText ?: 'Tidak dijawab' }}</strong> | Kunci jawaban: <strong>{{ strtoupper($s->kunci) }}</strong>
+                                Mahasiswa memilih: <strong>{{ $ansText ?: 'Tidak dijawab' }}</strong> @if(! $s->isBerbobot()) | Kunci jawaban: <strong>{{ strtoupper((string) $s->kunci) }}</strong> @endif
                             </div>
 
                         @else

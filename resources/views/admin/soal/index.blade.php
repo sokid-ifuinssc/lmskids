@@ -7,16 +7,24 @@
 @section('page-subtitle', 'Bank Soal Pilihan Ganda & Essay per Mata Kuliah')
 
 @section('content')
+    @php $isPaket = $kategori !== 'kuliah'; @endphp
+    <!-- Jenis bank soal -->
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+        @foreach(\App\Support\JenisTes::LABEL as $kat => $labelKat)
+            <a href="{{ route('admin.soal.index', ['kategori' => $kat]) }}" class="btn btn-sm {{ $kategori === $kat ? 'btn-primary' : 'btn-outline' }}">{{ $labelKat }}</a>
+        @endforeach
+    </div>
+
     <!-- Quick Mata Kuliah Filter Chips -->
     @if($mkList->count() > 0)
         <div style="display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.6rem; margin-bottom: 1rem; align-items: center;">
             <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; white-space: nowrap; text-transform: uppercase;">
-                <i class="ri-folder-shared-line" style="color: #10b981;"></i> Mata Kuliah:
+                <i class="ri-folder-shared-line" style="color: #10b981;"></i> {{ $isPaket ? 'Paket' : 'Mata Kuliah' }}:
             </span>
-            <a href="{{ route('admin.soal.index', ['tipe' => request('tipe'), 'q' => request('q')]) }}"
+            <a href="{{ route('admin.soal.index', ['kategori' => $kategori, 'tipe' => request('tipe'), 'q' => request('q')]) }}"
                class="btn btn-xs {{ !request('mk') ? 'btn-primary' : 'btn-outline' }}"
                style="border-radius: 20px; padding: 0.3rem 0.85rem; font-size: 0.78rem; white-space: nowrap;">
-                Semua MK ({{ $mkList->sum('soal_count') }})
+                Semua ({{ $mkList->sum('soal_count') }})
             </a>
             @foreach($mkList as $mk)
                 <a href="{{ route('admin.soal.index', ['mk' => $mk->id, 'tipe' => request('tipe'), 'q' => request('q')]) }}"
@@ -34,8 +42,17 @@
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
                 <!-- Filter Form -->
                 <form action="{{ route('admin.soal.index') }}" method="GET" class="filters">
+                    <input type="hidden" name="kategori" value="{{ $kategori }}">
+                    @if($isPaket)
+                        <select name="subtes" class="form-select" onchange="this.form.submit()">
+                            <option value="">-- Semua Subtes/Topik --</option>
+                            @foreach($mkList->when(request('mk'), fn ($l) => $l->where('id', request('mk')))->flatMap->daftarSubtes()->unique() as $n)
+                                <option value="{{ $n }}" {{ request('subtes') === $n ? 'selected' : '' }}>{{ $n }}</option>
+                            @endforeach
+                        </select>
+                    @endif
                     <select name="mk" class="form-select" onchange="this.form.submit()">
-                        <option value="">-- Semua Mata Kuliah --</option>
+                        <option value="">-- Semua {{ $isPaket ? 'Paket' : 'Mata Kuliah' }} --</option>
                         @foreach($mkList as $mk)
                             <option value="{{ $mk->id }}" {{ request('mk') == $mk->id ? 'selected' : '' }}>
                                 {{ $mk->kode }} - {{ $mk->nama }}
@@ -55,7 +72,7 @@
                     </div>
 
                     <button type="submit" class="btn btn-sm btn-outline">Filter</button>
-                    <a href="{{ route('admin.soal.index') }}" class="btn btn-sm btn-ghost">Reset</a>
+                    <a href="{{ route('admin.soal.index', ['kategori' => $kategori]) }}" class="btn btn-sm btn-ghost">Reset</a>
                 </form>
 
                 <!-- Action Buttons -->
@@ -64,7 +81,7 @@
                         <i class="ri-file-excel-2-line" style="color: #10b981;"></i> Import Excel
                     </button>
                     <div style="position: relative; display: inline-block;">
-                        <a href="{{ route('admin.soal.export', ['tipe' => request('tipe', 'pg'), 'mk' => request('mk')]) }}" class="btn btn-outline btn-sm" title="Export Soal Sesuai Filter">
+                        <a href="{{ route('admin.soal.export', ['tipe' => request('tipe', 'pg'), 'mk' => request('mk'), 'kategori' => $kategori, 'subtes' => request('subtes')]) }}" class="btn btn-outline btn-sm" title="Export Soal Sesuai Filter">
                             <i class="ri-download-2-line"></i> Export Excel
                         </a>
                     </div>
@@ -90,7 +107,7 @@
                 </button>
                 @if($soal->total() > 0)
                     <button type="button" class="btn btn-outline btn-sm" style="color: #ef4444; border-color: #fca5a5;" onclick="confirmDeleteAllSoal()">
-                        <i class="ri-delete-bin-7-line"></i> Hapus Semua Soal{{ request('mk') || request('tipe') || request('q') ? ' (Sesuai Filter)' : '' }}
+                        <i class="ri-delete-bin-7-line"></i> Hapus Semua Soal{{ request('mk') || request('tipe') || request('q') || request('subtes') ? ' (Sesuai Filter)' : '' }}
                     </button>
                 @endif
             </div>
@@ -103,6 +120,9 @@
             <input type="hidden" name="mk" value="{{ request('mk') }}">
             <input type="hidden" name="tipe" value="{{ request('tipe') }}">
             <input type="hidden" name="q" value="{{ request('q') }}">
+            <input type="hidden" name="kategori" value="{{ $kategori }}">
+            <input type="hidden" name="subtes" value="{{ request('subtes') }}">
+        </form>
 
             <div class="table-wrap">
                 <table class="table">
@@ -124,7 +144,7 @@
                         @forelse($soal as $idx => $s)
                             <tr>
                                 <td style="text-align: center;">
-                                    <input type="checkbox" name="ids[]" value="{{ $s->id }}" class="check-item" onchange="checkSelection()">
+                                    <input type="checkbox" name="ids[]" value="{{ $s->id }}" class="check-item" form="formBulkDelete" onchange="checkSelection()">
                                 </td>
                                 <td>{{ $soal->firstItem() + $idx }}</td>
                                 <td>
@@ -132,6 +152,7 @@
                                         {{ $s->mataKuliah->kode ?? '-' }}
                                     </span>
                                     <div class="text-xs text-muted" style="margin-top: 2px;">{{ $s->mataKuliah->nama ?? '-' }}</div>
+                                    @if($s->subtes)<span class="badge badge-green" style="margin-top: 3px;">{{ $s->subtes }}</span>@endif
                                 </td>
                                 <td>
                                     <span class="badge {{ $s->isPg() ? 'badge-blue' : 'badge-amber' }}">
@@ -145,24 +166,15 @@
 
                                     @if($s->isPg())
                                         <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.78rem;">
-                                            <span style="color: {{ strtoupper($s->kunci) === 'A' ? '#166534; font-weight: 700;' : '#64748b;' }}">
-                                                A: {{ Str::limit($s->opsi_a, 40) }}
-                                            </span>
-                                            &bull;
-                                            <span style="color: {{ strtoupper($s->kunci) === 'B' ? '#166534; font-weight: 700;' : '#64748b;' }}">
-                                                B: {{ Str::limit($s->opsi_b, 40) }}
-                                            </span>
-                                            &bull;
-                                            <span style="color: {{ strtoupper($s->kunci) === 'C' ? '#166534; font-weight: 700;' : '#64748b;' }}">
-                                                C: {{ Str::limit($s->opsi_c, 40) }}
-                                            </span>
-                                            &bull;
-                                            <span style="color: {{ strtoupper($s->kunci) === 'D' ? '#166534; font-weight: 700;' : '#64748b;' }}">
-                                                D: {{ Str::limit($s->opsi_d, 40) }}
-                                            </span>
+                                            @foreach($s->opsi() as $opt => $teks)
+                                                <span style="color: {{ strtoupper((string) $s->kunci) === $opt ? '#166534; font-weight: 700;' : '#64748b;' }}">
+                                                    {{ $opt }}: {{ Str::limit($teks, 40) }}{{ $s->isBerbobot() ? ' (' . $s->bobot_opsi[$opt] . ')' : '' }}
+                                                </span>
+                                                @if(! $loop->last) &bull; @endif
+                                            @endforeach
                                         </div>
                                         <div class="text-xs" style="color: #166534; font-weight: 600; margin-top: 0.25rem;">
-                                            Kunci Jawaban: [{{ strtoupper($s->kunci) }}]
+                                            {{ $s->isBerbobot() ? 'Nilai per opsi (tanpa kunci)' : 'Kunci Jawaban: [' . strtoupper((string) $s->kunci) . ']' }}
                                         </div>
                                     @else
                                         <div class="text-xs" style="background: #fef3c7; color: #92400e; padding: 0.25rem 0.5rem; border-radius: 6px; display: inline-block;">
@@ -202,7 +214,6 @@
                     </tbody>
                 </table>
             </div>
-        </form>
 
         @if($soal->hasPages())
             <div class="pager">
@@ -229,9 +240,9 @@
 
                 <div class="grid grid-2" style="gap: 1rem; margin-bottom: 1.25rem;">
                     <div class="form-group mb-0">
-                        <label class="form-label">Pilih Mata Kuliah Tujuan <span class="req">*</span></label>
+                        <label class="form-label">{{ $isPaket ? 'Pilih Paket Tujuan' : 'Pilih Mata Kuliah Tujuan' }} <span class="req">*</span></label>
                         <select name="mata_kuliah_id" class="form-select" required>
-                            <option value="">-- Pilih Mata Kuliah --</option>
+                            <option value="">-- Pilih --</option>
                             @foreach($mkList as $mk)
                                 <option value="{{ $mk->id }}" {{ request('mk') == $mk->id ? 'selected' : '' }}>
                                     {{ $mk->kode }} - {{ $mk->nama }}
@@ -243,8 +254,12 @@
                     <div class="form-group mb-0">
                         <label class="form-label">Tipe Soal yang Di-import <span class="req">*</span></label>
                         <select name="tipe" id="importTipe" class="form-select" onchange="updateImportFormat(this.value)" required>
-                            <option value="pg">Pilihan Ganda (PG)</option>
-                            <option value="essay">Essay (Kata Kunci)</option>
+                            @if($isPaket)
+                                <option value="paket">Pilihan Ganda {{ $kategori === 'cpns' ? 'TWK/TIU/TKP' : 'per Topik' }}</option>
+                            @else
+                                <option value="pg">Pilihan Ganda (PG)</option>
+                                <option value="essay">Essay (Kata Kunci)</option>
+                            @endif
                         </select>
                     </div>
                 </div>
@@ -254,7 +269,13 @@
                     <div style="font-weight: 600; font-size: 0.82rem; color: #166534; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.35rem;">
                         <i class="ri-lightbulb-line"></i> Format Kolom Excel yang Diperlukan:
                     </div>
-                    <div id="formatPillsPG" class="code-tags">
+                    @if($isPaket)
+                        <div class="code-tags">
+                            @foreach(['subtes', 'pertanyaan', 'a', 'b', 'c', 'd', 'e', 'kunci', 'bobot', 'nilai_a ... nilai_e', 'pembahasan'] as $kol)<code>{{ $kol }}</code>@endforeach
+                        </div>
+                        <div class="text-xs" style="color: #166534; margin-top: 0.5rem;">Jika ada baris yang salah, tidak ada soal yang disimpan dan nomor barisnya ditampilkan.</div>
+                    @endif
+                    <div id="formatPillsPG" class="code-tags" style="{{ $isPaket ? 'display: none;' : '' }}">
                         <code>pertanyaan</code>
                         <code>a</code>
                         <code>b</code>
@@ -283,7 +304,7 @@
 
                 <!-- Download Template Button -->
                 <div style="margin-top: 1.25rem; display: flex; gap: 0.75rem; justify-content: center;">
-                    <a id="btnDownloadTemplate" href="{{ route('admin.soal.template', 'pg') }}" class="btn btn-outline btn-sm">
+                    <a id="btnDownloadTemplate" href="{{ route('admin.soal.template', $isPaket ? $kategori : 'pg') }}" class="btn btn-outline btn-sm">
                         <i class="ri-download-cloud-2-line"></i> Download Template Excel
                     </a>
                 </div>
@@ -325,7 +346,7 @@
         }
 
         function confirmDeleteAllSoal() {
-            const filterInfo = "{{ request('mk') || request('tipe') || request('q') ? 'sesuai filter saat ini' : 'seluruhnya di bank soal' }}";
+            const filterInfo = "{{ request('mk') || request('tipe') || request('q') || request('subtes') ? 'sesuai filter saat ini' : 'di bank soal ' . \App\Support\JenisTes::LABEL[$kategori] }}";
             if (confirm(`PERINGATAN: Yakin ingin menghapus SEMUA soal ${filterInfo}?\n\nTindakan ini tidak dapat dibatalkan.`)) {
                 document.getElementById('soalDeleteAllInput').value = '1';
                 document.getElementById('formBulkDelete').submit();

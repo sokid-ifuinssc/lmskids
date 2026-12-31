@@ -26,7 +26,10 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'username' => 'required|string',
             'password' => 'required|string',
-        ], [], ['username' => 'NIM / NIK / Username', 'password' => 'Password']);
+        ], [], ['username' => 'NIM / Email / Username', 'password' => 'Password']);
+        if (str_contains($credentials['username'], '@')) {
+            $credentials = ['email' => strtolower($credentials['username']), 'password' => $credentials['password']];
+        }
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $user = Auth::user();
@@ -54,12 +57,15 @@ class AuthController extends Controller
             }
 
             $request->session()->regenerate();
+            if ($user->passwordMudahDitebak($credentials['password'])) {
+                session()->flash('warning', 'Kata sandi Anda mudah ditebak (nomor HP/NIM/bawaan). Segera ganti melalui menu Profil Saya.');
+            }
 
             return redirect()->intended(route('home'));
         }
 
         return back()->withInput($request->only('username'))
-            ->with('error', 'NIM/NIK/Username atau password salah.');
+            ->with('error', 'NIM/Email/Username atau password salah.');
     }
 
     public function showRegister()
@@ -71,35 +77,32 @@ class AuthController extends Controller
     {
         $request->merge([
             'name' => trim((string) $request->input('name')),
-            'nik' => preg_replace('/\s+/', '', (string) $request->input('nik')),
-            'no_hp' => preg_replace('/[\s\-]+/', '', (string) $request->input('no_hp')),
+            'no_hp' => preg_replace('/[\s\-]+/', '', (string) $request->input('no_hp')) ?: null,
             'email' => strtolower(trim((string) $request->input('email'))),
         ]);
 
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'nik' => ['required', 'string', 'regex:/^[0-9]{8,20}$/', 'unique:users,nik', 'unique:users,username'],
-            'no_hp' => ['required', 'string', 'regex:/^[0-9]{9,15}$/'],
+            'password' => ['required', 'confirmed', 'string', 'min:8', 'different:no_hp'],
+            'no_hp' => ['nullable', 'string', 'regex:/^[0-9]{9,15}$/'],
             'email' => 'required|email:rfc|max:255|unique:users,email',
         ], [
-            'nik.regex' => 'NIK harus berupa angka 8–20 digit.',
-            'nik.unique' => 'NIK ini sudah terdaftar.',
+            'password.different' => 'Password tidak boleh sama dengan nomor HP.',
             'no_hp.regex' => 'Nomor HP harus berupa angka 9–15 digit (contoh: 081234567890).',
             'email.unique' => 'Email ini sudah terdaftar.',
         ], [
             'name' => 'Nama lengkap',
-            'nik' => 'NIK',
+            'password' => 'Password',
             'no_hp' => 'Nomor HP',
             'email' => 'Email',
         ]);
 
         $user = User::create([
-            'username' => $data['nik'],
-            'nik' => $data['nik'],
+            'username' => User::nomorPesertaBaru(),
             'name' => $data['name'],
-            'no_hp' => $data['no_hp'],
+            'no_hp' => $data['no_hp'] ?? null,
             'email' => $data['email'],
-            'password' => $data['no_hp'],
+            'password' => $data['password'],
             'role' => 'mahasiswa',
             'kelas_id' => null,
             'email_verified_at' => null,
@@ -122,7 +125,7 @@ class AuthController extends Controller
         if ($mailSent) {
             return redirect()->route('login')->with(
                 'success',
-                "Pendaftaran berhasil! Link konfirmasi aktivasi telah dikirim ke {$user->email}. Silakan konfirmasi email Anda, lalu tunggu validasi akun & alokasi kelas oleh Admin. Login menggunakan NIK sebagai username dan No. HP sebagai password."
+                "Pendaftaran berhasil! Link konfirmasi aktivasi telah dikirim ke {$user->email}. Silakan konfirmasi email Anda, lalu tunggu validasi akun & alokasi kelas oleh Admin. Login memakai email dan password yang Anda buat. Nomor peserta Anda: {$user->username}."
             );
         }
 
@@ -145,7 +148,7 @@ class AuthController extends Controller
 
         if ($user->is_active) {
             return redirect()->route('login')
-                ->with('success', 'Email berhasil dikonfirmasi dan akun Anda sudah aktif. Silakan login menggunakan NIK dan Nomor HP Anda.');
+                ->with('success', 'Email berhasil dikonfirmasi dan akun Anda sudah aktif. Silakan login.');
         }
 
         return redirect()->route('login')

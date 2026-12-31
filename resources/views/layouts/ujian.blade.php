@@ -114,6 +114,11 @@
             border-color: #059669;
             color: #fff;
         }
+        .btn-num.ragu {
+            background: #f59e0b;
+            border-color: #d97706;
+            color: #1e293b;
+        }
         .btn-num.answered.active {
             border-color: #0f172a !important;
         }
@@ -164,6 +169,14 @@
             .exam-grid {
                 grid-template-columns: 1fr !important;
             }
+        }
+        @media (max-width: 640px) {
+            .exam-header { flex-wrap: wrap; gap: 0.5rem; padding: 0.6rem 0.9rem; }
+            .exam-header > div { width: 100%; }
+            .exam-header > div:last-child { justify-content: space-between; gap: 0.5rem !important; }
+            .exam-title-box h1 { font-size: 0.95rem; }
+            .exam-title-box .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .soal-panel > div:last-child { flex-wrap: wrap; gap: 0.5rem; }
         }
     </style>
     @stack('styles')

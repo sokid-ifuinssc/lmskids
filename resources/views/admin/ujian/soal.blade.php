@@ -21,7 +21,7 @@
                     @endif
                 </div>
                 <div class="text-xs text-muted" style="margin-top: 0.25rem;">
-                    Mata Kuliah: <strong>{{ $ujian->mataKuliah->nama }}</strong> &bull;
+                    {{ $ujian->mataKuliah->sebutan }}: <strong>{{ $ujian->mataKuliah->nama }}</strong> &bull;
                     Durasi: <strong>{{ $ujian->durasi }} Menit</strong> &bull;
                     Total Soal Terpasang: <strong style="color: #2f6f4f;">{{ $ujian->soal->count() }} Soal</strong>
                 </div>
@@ -30,15 +30,32 @@
                 <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalGenerate').showModal()">
                     <i class="ri-magic-line" style="color: #8b5cf6;"></i> Generate Acak dari Bank
                 </button>
+                @if($ujian->isPaket())
+                    <a href="{{ route('admin.soal.create', ['mk' => $ujian->mata_kuliah_id, 'ujian' => $ujian->id]) }}" class="btn btn-primary btn-sm">
+                        <i class="ri-add-line"></i> Input Soal Baru
+                    </a>
+                @else
                 <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('modalInputBaru').showModal()">
                     <i class="ri-add-line"></i> Input Soal Baru
                 </button>
-                <a href="{{ route('admin.ujian.index') }}" class="btn btn-outline btn-sm">
+                @endif
+                <a href="{{ route('admin.ujian.index', ['kategori' => $ujian->kategori]) }}" class="btn btn-outline btn-sm">
                     <i class="ri-arrow-left-line"></i> Selesai / Kembali
                 </a>
             </div>
         </div>
     </div>
+
+    @if($ujian->isPaket())
+        <div class="card" style="margin-bottom: 1.25rem;">
+            <div class="card-body" style="padding: 0.9rem 1.25rem; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+                <strong style="font-size: 0.85rem;">Komposisi soal:</strong>
+                @foreach($ujian->komposisi() as $k)
+                    <span class="badge {{ $k['terpasang'] === (int) $k['jumlah'] ? 'badge-green' : 'badge-amber' }}">{{ $k['nama'] }}: {{ $k['terpasang'] }} / {{ $k['jumlah'] }}</span>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     <div class="grid grid-2" style="align-items: start;">
         <!-- Left Column: Soal yang Sudah Terpasang -->
@@ -68,13 +85,14 @@
                                 <div>
                                     <div style="font-size: 0.88rem; font-weight: 600; color: #1e293b; margin-bottom: 0.35rem;">
                                         {!! nl2br(e($s->pertanyaan)) !!}
+                                        @include('partials.gambar-soal')
                                     </div>
 
                                     @if($s->isPg())
                                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; font-size: 0.8rem; margin: 0.5rem 0;">
-                                            @foreach(['A' => $s->opsi_a, 'B' => $s->opsi_b, 'C' => $s->opsi_c, 'D' => $s->opsi_d] as $opt => $txt)
+                                            @foreach($s->opsi() as $opt => $txt)
                                                 <div style="padding: 0.25rem 0.5rem; border-radius: 6px; {{ strtoupper($s->kunci) === $opt ? 'background: #dcfce7; color: #166534; font-weight: 600;' : 'background: #fff; color: #475569;' }}">
-                                                    <strong>{{ $opt }}.</strong> {{ $txt }}
+                                                    <strong>{{ $opt }}.</strong> {{ $txt }}{{ $s->isBerbobot() ? ' (nilai ' . $s->bobot_opsi[$opt] . ')' : '' }}
                                                 </div>
                                             @endforeach
                                         </div>
@@ -89,6 +107,7 @@
                                             {{ $s->tipe_label }}
                                         </span>
                                         <span class="badge" style="background: #e2e8f0;">Bobot: {{ $s->bobot }}</span>
+                                        @if($s->subtes)<span class="badge badge-green">{{ $s->subtes }}</span>@endif
                                     </div>
                                 </div>
                             </div>
@@ -216,6 +235,7 @@
                                             <span class="badge {{ $b->isPg() ? 'badge-blue' : 'badge-amber' }}" style="font-size: 0.68rem;">
                                                 {{ $b->tipe_label }}
                                             </span>
+                                            @if($b->subtes)<span class="badge badge-green" style="font-size: 0.68rem;">{{ $b->subtes }}</span>@endif
                                             <span class="text-xs text-muted">Bobot: {{ $b->bobot }}</span>
                                         </div>
                                     </div>
@@ -274,6 +294,16 @@
                     </select>
                 </div>
 
+                @if($ujian->isPaket())
+                    @foreach($ujian->komposisi() as $i => $k)
+                        <div class="form-group">
+                            <label class="form-label" for="komposisi{{ $i }}">{{ $k['nama'] }}
+                                <span class="badge" style="margin-left: 0.35rem;">Terpasang {{ $k['terpasang'] }} dari {{ $k['jumlah'] }}</span>
+                            </label>
+                            <input type="number" name="komposisi[{{ $i }}]" id="komposisi{{ $i }}" class="form-control" min="0" max="300" value="{{ max(0, $k['jumlah'] - $k['terpasang']) }}">
+                        </div>
+                    @endforeach
+                @else
                 <div class="form-group">
                     <label class="form-label">
                         Jumlah Soal Pilihan Ganda (PG)
@@ -289,6 +319,7 @@
                     </label>
                     <input type="number" name="jumlah_essay" class="form-control" value="{{ min(2, $sisaEssay) }}" min="0" max="{{ $sisaEssay }}">
                 </div>
+                @endif
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Batal</button>

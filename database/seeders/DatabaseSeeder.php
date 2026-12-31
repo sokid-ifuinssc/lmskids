@@ -4,41 +4,21 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
+    /** Membuat satu akun admin bila belum ada admin. Akun yang sudah ada tidak pernah diubah. */
     public function run(): void
     {
-        // 1. Akun Admin / Dosen
-        User::updateOrCreate(
-            ['username' => 'sokidbae'],
-            [
-                'name' => 'Sokid, M.Kom',
-                'password' => Hash::make('password123'),
-                'role' => 'admin',
-                'kelas_id' => null,
-            ]
-        );
+        if (User::where('role', 'admin')->exists()) {
+            $this->command?->info('Admin sudah ada, tidak ada yang diubah.');
 
-        User::updateOrCreate(
-            ['username' => 'admin'],
-            [
-                'name' => 'Sokid, M.Kom',
-                'password' => Hash::make('password123'),
-                'role' => 'admin',
-                'kelas_id' => null,
-            ]
-        );
+            return;
+        }
 
-        User::updateOrCreate(
-            ['username' => '198910052025051003'],
-            [
-                'name' => 'Sokid, M.Kom',
-                'password' => Hash::make('password123'),
-                'role' => 'admin',
-                'kelas_id' => null,
-            ]
-        );
+        $password = Str::password(14, symbols: false);
+        User::create(['username' => 'admin', 'name' => 'Sokid, M.Kom', 'password' => $password, 'role' => 'admin']);
+        $this->command?->warn("Akun admin dibuat. Password: {$password} (catat, lalu ganti di Profil Saya)");
     }
 }

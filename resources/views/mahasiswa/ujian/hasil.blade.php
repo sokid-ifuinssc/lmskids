@@ -33,8 +33,44 @@
                         {{ number_format($attempt->nilai, 1) }}
                     </div>
                     <div style="font-size: 0.82rem; color: #cbd5e1; margin-top: 0.35rem;">
-                        Skala penilaian 0 sampai 100
+                        {{ $ujian->isCpns() ? 'dari maksimum ' . array_sum(array_column($attempt->rincian ?? [], 'maks')) : 'Skala penilaian 0 sampai 100' }}
                     </div>
+                    @if($attempt->lulus !== null)
+                        <div style="margin-top: 0.75rem;">
+                            <span class="badge {{ $attempt->lulus ? 'badge-green' : 'badge-red' }}" style="font-size: 0.9rem;">{{ $attempt->lulus ? 'Memenuhi ambang batas' : 'Belum memenuhi ambang batas' }}</span>
+                        </div>
+                    @endif
+                    @if($peringkat)
+                        <div style="font-size: 0.85rem; margin-top: 0.6rem;">Peringkat {{ $peringkat['posisi'] }} dari {{ $peringkat['total'] }} peserta yang sudah selesai</div>
+                    @endif
+                </div>
+
+                @if($attempt->rincian)
+                    <div class="table-wrap" style="margin-bottom: 1.5rem; text-align: left;">
+                        <table class="table">
+                            <thead><tr><th>SUBTES / TOPIK</th><th>TERJAWAB</th><th>SKOR</th>@if($ujian->isCpns())<th>AMBANG</th>@endif</tr></thead>
+                            <tbody>
+                                @foreach($attempt->rincian as $r)
+                                    <tr>
+                                        <td><strong>{{ $r['nama'] }}</strong></td>
+                                        <td>{{ $r['terjawab'] }} / {{ $r['jumlah'] }}</td>
+                                        <td>{{ $r['skor'] }} / {{ $r['maks'] }}</td>
+                                        @if($ujian->isCpns())
+                                            <td>
+                                                @if($r['ambang'] !== null)
+                                                    <span class="badge {{ $r['memenuhi'] ? 'badge-green' : 'badge-red' }}">{{ $r['ambang'] }}</span>
+                                                @else - @endif
+                                            </td>
+                                        @endif
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            @elseif($ujian->isPaket())
+                <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 16px; padding: 1.25rem; margin-bottom: 1.75rem;">
+                    Nilai belum ditampilkan oleh penyelenggara.
                 </div>
             @else
                 <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 16px; padding: 1.25rem; margin-bottom: 1.75rem;">
@@ -49,6 +85,7 @@
 
             <!-- Summary Breakdown Grid -->
             <div class="grid grid-2" style="gap: 0.75rem; margin-bottom: 1.5rem; text-align: left;">
+                @if(! $ujian->isPaket())
                 <div style="background: #f8fafc; padding: 0.85rem 1rem; border-radius: 10px; border: 1px solid #e2e8f0;">
                     <div class="text-xs text-muted">Pilihan Ganda Benar</div>
                     <div style="font-weight: 700; color: #1e293b; font-size: 1rem;">
@@ -62,6 +99,7 @@
                         {{ $ringkas['essay_total'] }} Soal Essay
                     </div>
                 </div>
+                @endif
 
                 <div style="background: #f8fafc; padding: 0.85rem 1rem; border-radius: 10px; border: 1px solid #e2e8f0;">
                     <div class="text-xs text-muted">Waktu Selesai</div>
@@ -86,6 +124,12 @@
                 <div style="font-size: 0.82rem; color: #64748b; background: #fefce8; padding: 0.6rem 0.8rem; border-radius: 8px; margin-bottom: 1.5rem; border: 1px solid #fef08a;">
                     <strong>Keterangan Sistem:</strong> {{ $attempt->catatan }}
                 </div>
+            @endif
+
+            @if($ujian->pembahasanTerbuka())
+                <a href="{{ route('mhs.ujian.pembahasan', $ujian) }}" class="btn btn-outline btn-block" style="margin-bottom: 0.75rem;">
+                    <i class="ri-book-open-line"></i> Lihat Kunci & Pembahasan
+                </a>
             @endif
 
             <!-- Navigation Links -->

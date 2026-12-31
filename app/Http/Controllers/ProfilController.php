@@ -18,7 +18,7 @@ class ProfilController extends Controller
 
         $rules = [
             'password_lama' => 'nullable|required_with:password|string',
-            'password' => 'nullable|string|min:6|confirmed',
+            'password' => 'nullable|string|min:8|confirmed',
         ];
         if ($user->isAdmin()) {
             $rules['name'] = 'required|string|max:255';

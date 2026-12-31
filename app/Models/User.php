@@ -49,6 +49,22 @@ class User extends Authenticatable
         return $this->email === null || $this->email_verified_at !== null;
     }
 
+    /** Masih memakai password yang mudah ditebak (nomor HP atau username)? */
+    public function passwordMudahDitebak(string $password): bool
+    {
+        return in_array($password, array_filter([$this->username, $this->nik, $this->no_hp, '123456', 'password', 'password123']), true);
+    }
+
+    /** Nomor peserta untuk pendaftar umum, mis. P2701-48213. */
+    public static function nomorPesertaBaru(): string
+    {
+        do {
+            $no = 'P' . now()->format('ym') . '-' . random_int(10000, 99999);
+        } while (static::where('username', $no)->exists());
+
+        return $no;
+    }
+
     public function kelas(): BelongsTo
     {
         return $this->belongsTo(Kelas::class);

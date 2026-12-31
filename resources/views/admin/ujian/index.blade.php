@@ -1,12 +1,24 @@
 @extends('layouts.app')
 
-@section('title', 'Kelola Ujian')
+@php
+    $isPaket = $kategori !== 'kuliah';
+    $namaKategori = \App\Support\JenisTes::LABEL[$kategori];
+@endphp
+
+@section('title', 'Ujian ' . $namaKategori)
 @section('page-title')
-    <i class="ri-file-list-3-line" style="vertical-align: middle; margin-right: 0.35rem; color: #f59e0b;"></i> Kelola Ujian
+    <i class="ri-file-list-3-line" style="vertical-align: middle; margin-right: 0.35rem; color: #f59e0b;"></i> Ujian {{ $namaKategori }}
 @endsection
 @section('page-subtitle', 'Buat & Kelola Jadwal Ujian Mahasiswa')
 
 @section('content')
+    @if($isPaket && $mkList->isEmpty())
+        <div class="alert alert-warn">
+            <i class="ri-alert-fill"></i>
+            <div>Belum ada paket tes {{ $namaKategori }}. Buat dahulu di menu <a href="{{ route('admin.paket.index') }}"><strong>Paket Tes</strong></a>.</div>
+        </div>
+    @endif
+
     <!-- Form Buat Ujian Baru (Sesuai Referensi) -->
     <div class="card card-accent" style="margin-bottom: 2rem;">
         <div class="card-header" style="border-bottom: 1px solid #f1f5f9;">
@@ -40,13 +52,13 @@
                     <!-- Nama Mata Kuliah -->
                     <div class="form-group mb-0">
                         <label for="mata_kuliah_id" class="form-label">
-                            Nama Mata Kuliah <span class="req">*</span>
+                            {{ $isPaket ? 'Paket Tes' : 'Nama Mata Kuliah' }} <span class="req">*</span>
                         </label>
                         <select name="mata_kuliah_id" id="mata_kuliah_id" class="form-select @error('mata_kuliah_id') is-invalid @enderror" required>
-                            <option value="">-- Pilih Mata Kuliah --</option>
+                            <option value="">-- Pilih {{ $isPaket ? 'Paket Tes' : 'Mata Kuliah' }} --</option>
                             @foreach($mkList as $mk)
-                                <option value="{{ $mk->id }}" {{ old('mata_kuliah_id') == $mk->id ? 'selected' : '' }}>
-                                    {{ $mk->kode }} - {{ $mk->nama }} ({{ $mk->sks }} SKS)
+                                <option value="{{ $mk->id }}" data-durasi="{{ $mk->durasi_bawaan }}" {{ old('mata_kuliah_id') == $mk->id ? 'selected' : '' }}>
+                                    {{ $mk->kode }} - {{ $mk->nama }}{{ $isPaket ? '' : " ({$mk->sks} SKS)" }}
                                 </option>
                             @endforeach
                         </select>
@@ -91,6 +103,9 @@
                         @enderror
                     </div>
 
+                    @if($isPaket)
+                        @include('admin.ujian._opsi_paket', ['ujian' => null])
+                    @else
                     <!-- Jenis Ujian & CPMK -->
                     <div class="form-group mb-0">
                         <label for="jenis" class="form-label">
@@ -115,10 +130,12 @@
                         </div>
                     </div>
 
+                    @endif
+
                     <!-- Kelas/Semester Tujuan -->
                     <div class="form-group mb-0">
                         <label class="form-label">
-                            Kelas / Semester Tujuan
+                            {{ $isPaket ? 'Kelompok Peserta Tujuan' : 'Kelas / Semester Tujuan' }}
                         </label>
                         <div class="check-grid" style="padding-top: 0.2rem;">
                             @foreach($kelasList as $k)
@@ -213,7 +230,7 @@
                 <span>Daftar Ujian Anda</span>
             </h2>
             <div style="display: flex; gap: 0.5rem; align-items: center;">
-                <a href="{{ route('admin.ujian.index') }}" class="btn btn-outline btn-sm">
+                <a href="{{ route('admin.ujian.index', ['kategori' => $kategori]) }}" class="btn btn-outline btn-sm">
                     <i class="ri-refresh-line"></i> Refresh
                 </a>
             </div>
@@ -224,7 +241,7 @@
                 <thead>
                     <tr>
                         <th>ID UJIAN</th>
-                        <th>NAMA MK</th>
+                        <th>{{ $isPaket ? 'NAMA PAKET' : 'NAMA MK' }}</th>
                         <th>KATEGORI</th>
                         <th>DURASI</th>
                         <th>PESERTA / KELAS</th>
@@ -280,7 +297,9 @@
                                             class="btn btn-sm {{ $u->is_active ? 'btn-soft' : 'btn-outline' }}"
                                             style="padding: 0.2rem 0.6rem; border-radius: 999px;"
                                             title="Klik untuk {{ $u->is_active ? 'nonaktifkan' : 'aktifkan' }}">
-                                        @if($u->is_active)
+                                        @if($u->status_jadwal === 'selesai')
+                                            <span class="badge badge-amber" style="padding: 0;"><span class="dot"></span> Berakhir</span>
+                                        @elseif($u->is_active)
                                             <span class="badge badge-green" style="padding: 0;"><span class="dot"></span> Aktif</span>
                                         @else
                                             <span class="badge badge-red" style="padding: 0;"><span class="dot"></span> Non-Aktif</span>
@@ -332,8 +351,15 @@
     </div>
 
     <script>
+        // Isi durasi bawaan saat paket tes dipilih
+        document.getElementById('mata_kuliah_id').addEventListener('change', function () {
+            const durasi = this.selectedOptions[0]?.dataset.durasi;
+            if (durasi) document.getElementById('durasi').value = durasi;
+        });
+
         function toggleCpmkInput(val) {
             const box = document.getElementById('cpmkBox');
+            if (!box) return;
             if (val === 'CPMK') {
                 box.style.display = 'block';
             } else {

@@ -18,7 +18,7 @@
                     {{ $ujian->judul }}
                 </h2>
                 <div class="text-xs text-muted" style="margin-top: 3px;">
-                    Mata Kuliah: <strong>{{ $ujian->mataKuliah->nama }}</strong> &bull; Kode Ujian: <span class="mono">{{ $ujian->kode }}</span>
+                    {{ $ujian->mataKuliah->sebutan }}: <strong>{{ $ujian->mataKuliah->nama }}</strong> &bull; Kode Ujian: <span class="mono">{{ $ujian->kode }}</span>
                 </div>
             </div>
             <a href="{{ route('mhs.dashboard') }}" class="btn btn-sm btn-outline">
@@ -91,10 +91,22 @@
                     <div style="font-size: 1.1rem; font-weight: 700; color: #14532d;">{{ auth()->user()->name }}</div>
                 </div>
                 <div>
-                    <div class="text-xs" style="color: #166534;">NIM / KELAS:</div>
+                    <div class="text-xs" style="color: #166534;">NIM/NO. PESERTA &bull; KELAS:</div>
                     <div style="font-weight: 700; color: #14532d;">{{ auth()->user()->username }} &bull; {{ auth()->user()->kelas?->nama ?? '-' }}</div>
                 </div>
             </div>
+
+            @if($ujian->isPaket())
+                <div style="background: #eef5fb; border: 1px solid #bfdbfe; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; font-size: 0.85rem; line-height: 1.7;">
+                    <strong>Simulasi latihan, bukan tes resmi {{ $ujian->isCpns() ? 'BKN' : 'KPU/Bawaslu' }}.</strong>
+                    @if($ujian->isCpns())
+                        <div>Jawaban salah atau kosong bernilai 0. Pada soal TKP, setiap pilihan bernilai 1 sampai 5.</div>
+                        @foreach($ujian->aturan ?? [] as $a)
+                            <div>{{ $a['nama'] }}: {{ $a['jumlah'] }} soal{{ $a['ambang'] !== null ? ', ambang batas ' . (float) $a['ambang'] : '' }}</div>
+                        @endforeach
+                    @endif
+                </div>
+            @endif
 
             <!-- Petunjuk & Tata Tertib Ujian -->
             <div style="background: #fefce8; border: 1px solid #fef08a; border-radius: 12px; padding: 1.25rem; margin-bottom: 1.75rem;">

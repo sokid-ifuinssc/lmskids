@@ -14,7 +14,7 @@
                 <i class="ri-settings-4-line" style="color: #4f46e5;"></i>
                 <span>Perbarui Data Ujian</span>
             </h2>
-            <a href="{{ route('admin.ujian.index') }}" class="btn btn-sm btn-outline">
+            <a href="{{ route('admin.ujian.index', ['kategori' => $ujian->kategori]) }}" class="btn btn-sm btn-outline">
                 <i class="ri-arrow-left-line"></i> Kembali
             </a>
         </div>
@@ -43,12 +43,12 @@
                     <!-- Nama Mata Kuliah -->
                     <div class="form-group mb-0">
                         <label for="mata_kuliah_id" class="form-label">
-                            Nama Mata Kuliah <span class="req">*</span>
+                            {{ $ujian->isPaket() ? 'Paket Tes' : 'Nama Mata Kuliah' }} <span class="req">*</span>
                         </label>
                         <select name="mata_kuliah_id" id="mata_kuliah_id" class="form-select @error('mata_kuliah_id') is-invalid @enderror" required>
                             @foreach($mkList as $mk)
                                 <option value="{{ $mk->id }}" {{ old('mata_kuliah_id', $ujian->mata_kuliah_id) == $mk->id ? 'selected' : '' }}>
-                                    {{ $mk->kode }} - {{ $mk->nama }} ({{ $mk->sks }} SKS)
+                                    {{ $mk->kode }} - {{ $mk->nama }}{{ $mk->isPaket() ? '' : " ({$mk->sks} SKS)" }}
                                 </option>
                             @endforeach
                         </select>
@@ -91,6 +91,9 @@
                         @enderror
                     </div>
 
+                    @if($ujian->isPaket())
+                        @include('admin.ujian._opsi_paket')
+                    @else
                     <!-- Kategori Ujian & CPMK -->
                     <div class="form-group mb-0">
                         <label for="jenis" class="form-label">
@@ -114,6 +117,8 @@
                             </div>
                         </div>
                     </div>
+
+                    @endif
 
                     <!-- Kelas Tujuan -->
                     <div class="form-group mb-0">
@@ -192,7 +197,7 @@
                     <button type="submit" class="btn btn-primary btn-lg" style="flex: 1;">
                         <i class="ri-save-line"></i> Simpan Perubahan
                     </button>
-                    <a href="{{ route('admin.ujian.index') }}" class="btn btn-outline btn-lg">
+                    <a href="{{ route('admin.ujian.index', ['kategori' => $ujian->kategori]) }}" class="btn btn-outline btn-lg">
                         Batal
                     </a>
                 </div>

@@ -7,13 +7,14 @@ use App\Models\Kelas;
 use App\Models\MataKuliah;
 use App\Services\ExcelService;
 use App\Services\LeggerService;
+use App\Support\JenisTes;
 use Illuminate\Http\Request;
 
 class RekapController extends Controller
 {
     public function index(Request $request, LeggerService $legger)
     {
-        $mkList = MataKuliah::orderBy('nama')->get();
+        $mkList = MataKuliah::kategori(JenisTes::KULIAH)->orderBy('nama')->get();
         $kelasList = Kelas::orderBy('nama')->get();
 
         $mkId = (int) ($request->mk ?: $mkList->first()?->id);

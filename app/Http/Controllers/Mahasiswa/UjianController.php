@@ -71,12 +71,9 @@ class UjianController extends Controller
                 $urutan = $attempt->urutan_soal;
 
                 if ($isUlangAwal) {
-                    $soalIds = $ujian->soal()->pluck('soal.id')->all();
+                    $soalIds = $ujian->susunUrutanSoal();
                     if (empty($soalIds)) {
                         return back()->with('error', 'Ujian belum memiliki soal. Hubungi dosen.');
-                    }
-                    if ($ujian->acak_soal) {
-                        shuffle($soalIds);
                     }
                     $urutan = $soalIds;
                 }
@@ -111,12 +108,9 @@ class UjianController extends Controller
             return back()->with('error', 'Ujian belum dimulai atau sudah berakhir.');
         }
 
-        $soalIds = $ujian->soal()->pluck('soal.id')->all();
+        $soalIds = $ujian->susunUrutanSoal();
         if (empty($soalIds)) {
             return back()->with('error', 'Ujian belum memiliki soal. Hubungi dosen.');
-        }
-        if ($ujian->acak_soal) {
-            shuffle($soalIds);
         }
 
         $batas = now()->addMinutes($ujian->durasi);
@@ -221,11 +215,13 @@ class UjianController extends Controller
         }
         if ($attempt && ! $attempt->isSelesai()) {
             // simpan jawaban terakhir yang ikut terkirim (fallback jika autosave gagal)
-            foreach ((array) $request->input('jawaban', []) as $soalId => $isi) {
-                if (in_array((int) $soalId, $attempt->urutan_soal ?? []) && $isi !== null && $isi !== '') {
+            // dan hanya selama waktu ujian (toleransi 15 detik) belum lewat
+            $tepatWaktu = now()->lte($attempt->batas_at->copy()->addSeconds(15));
+            foreach ($tepatWaktu ? (array) $request->input('jawaban', []) : [] as $soalId => $isi) {
+                if (is_string($isi) && in_array((int) $soalId, $attempt->urutan_soal ?? []) && $isi !== null && $isi !== '') {
                     Jawaban::updateOrCreate(
                         ['ujian_peserta_id' => $attempt->id, 'soal_id' => (int) $soalId],
-                        ['jawaban' => $isi]
+                        ['jawaban' => mb_substr($isi, 0, 20000)]
                     );
                 }
             }
@@ -261,6 +257,29 @@ class UjianController extends Controller
             'terjawab' => $jawaban->filter(fn ($j) => trim((string) $j->jawaban) !== '')->count(),
         ];
 
-        return view('mahasiswa.ujian.hasil', compact('ujian', 'attempt', 'ringkas'));
+        $peringkat = null;
+        if ($ujian->isPaket() && $ujian->tampilkan_nilai) {
+            $selesai = UjianPeserta::where('ujian_id', $ujian->id)->where('status', 'selesai');
+            $peringkat = [
+                'posisi' => (clone $selesai)->where('nilai', '>', $attempt->nilai)->count() + 1,
+                'total' => $selesai->count(),
+            ];
+        }
+
+        return view('mahasiswa.ujian.hasil', compact('ujian', 'attempt', 'ringkas', 'peringkat'));
+    }
+
+    /** Kunci & pembahasan: hanya bila diizinkan, setelah jadwal ditutup, dan peserta sudah selesai. */
+    public function pembahasan(Ujian $ujian)
+    {
+        $attempt = $this->attempt($ujian);
+        abort_unless($attempt && $attempt->isSelesai() && $ujian->pembahasanTerbuka(), 403, 'Pembahasan belum dibuka.');
+
+        $ujian->load('mataKuliah', 'soal');
+        $urutan = array_flip($attempt->urutan_soal ?? []);
+        $soalList = $ujian->soal->sortBy(fn ($s) => $urutan[$s->id] ?? PHP_INT_MAX)->values();
+        $jawaban = $attempt->jawaban()->get()->keyBy('soal_id');
+
+        return view('mahasiswa.ujian.pembahasan', compact('ujian', 'soalList', 'jawaban'));
     }
 }

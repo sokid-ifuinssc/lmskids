@@ -9,8 +9,8 @@
     </div>
 
     <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 1.15rem; font-size: 0.8rem; color: #0c4a6e; line-height: 1.55;">
-        <div><strong>Info Login:</strong> Username menggunakan <strong>NIK</strong> dan Password menggunakan <strong>Nomor HP</strong>.</div>
-        <div>Setelah mendaftar, konfirmasi email Anda lalu tunggu validasi aktivasi &amp; alokasi kelas oleh Admin.</div>
+        <div><strong>Info Login:</strong> Masuk memakai <strong>email</strong> dan <strong>password</strong> yang Anda buat di bawah.</div>
+        <div>Setelah mendaftar, konfirmasi email Anda lalu tunggu validasi aktivasi &amp; penempatan kelas/kelompok oleh Admin.</div>
     </div>
 
     <form action="{{ route('register') }}" method="POST" autocomplete="off">
@@ -26,7 +26,7 @@
                        id="name"
                        class="form-control @error('name') is-invalid @enderror"
                        value="{{ old('name') }}"
-                       placeholder="Masukkan nama lengkap sesuai KTP"
+                       placeholder="Masukkan nama lengkap"
                        required
                        autofocus
                        style="padding-left: 2.4rem;">
@@ -38,29 +38,8 @@
         </div>
 
         <div class="form-group">
-            <label for="nik" class="form-label">
-                NIK (Sebagai Username Login) <span class="req">*</span>
-            </label>
-            <div style="position: relative;">
-                <input type="text"
-                       name="nik"
-                       id="nik"
-                       inputmode="numeric"
-                       class="form-control @error('nik') is-invalid @enderror"
-                       value="{{ old('nik') }}"
-                       placeholder="Contoh: 3201012345670001"
-                       required
-                       style="padding-left: 2.4rem;">
-                <i class="ri-id-card-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
-            </div>
-            @error('nik')
-                <div class="invalid">{{ $message }}</div>
-            @enderror
-        </div>
-
-        <div class="form-group">
             <label for="no_hp" class="form-label">
-                Nomor HP (Sebagai Password Login) <span class="req">*</span>
+                Nomor HP (Opsional)
             </label>
             <div style="position: relative;">
                 <input type="text"
@@ -70,7 +49,6 @@
                        class="form-control @error('no_hp') is-invalid @enderror"
                        value="{{ old('no_hp') }}"
                        placeholder="Contoh: 081234567890"
-                       required
                        style="padding-left: 2.4rem;">
                 <i class="ri-phone-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
             </div>
@@ -98,6 +76,17 @@
             @error('email')
                 <div class="invalid">{{ $message }}</div>
             @enderror
+        </div>
+
+        <div class="form-group">
+            <label for="password" class="form-label">Password (Minimal 8 Karakter) <span class="req">*</span></label>
+            <input type="password" name="password" id="password" minlength="8" required autocomplete="new-password" class="form-control @error('password') is-invalid @enderror">
+            @error('password') <div class="invalid">{{ $message }}</div> @enderror
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1.35rem;">
+            <label for="password_confirmation" class="form-label">Ulangi Password <span class="req">*</span></label>
+            <input type="password" name="password_confirmation" id="password_confirmation" minlength="8" required autocomplete="new-password" class="form-control">
         </div>
 
         <button type="submit" class="btn btn-primary btn-block btn-lg" style="box-shadow: 0 4px 14px rgba(95, 18, 35, 0.35);">

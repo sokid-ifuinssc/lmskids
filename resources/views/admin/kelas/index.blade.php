@@ -32,6 +32,7 @@
             @csrf
             @method('DELETE')
             <input type="hidden" name="all" id="kelasDeleteAllInput" value="0">
+        </form>
 
             <div class="table-wrap">
                 <table class="table">
@@ -52,7 +53,7 @@
                         @forelse($kelas as $idx => $k)
                             <tr>
                                 <td style="text-align: center;">
-                                    <input type="checkbox" name="ids[]" value="{{ $k->id }}" class="check-item-kelas" onchange="updateKelasSelection()">
+                                    <input type="checkbox" name="ids[]" value="{{ $k->id }}" class="check-item-kelas" form="formBulkDeleteKelas" onchange="updateKelasSelection()">
                                 </td>
                                 <td>{{ $idx + 1 }}</td>
                                 <td>
@@ -93,7 +94,6 @@
                     </tbody>
                 </table>
             </div>
-        </form>
     </div>
 
     <!-- Right 1 col: Form Tambah Kelas Baru -->

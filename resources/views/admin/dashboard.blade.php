@@ -119,7 +119,9 @@
                                     <div class="text-xs text-muted">{{ $u->durasi }} Menit</div>
                                 </td>
                                 <td>
-                                    @if($u->is_active)
+                                    @if($u->status_jadwal === 'belum')
+                                        <span class="badge badge-blue">Terjadwal</span>
+                                    @elseif($u->is_active)
                                         <span class="badge badge-green"><span class="dot"></span> Aktif</span>
                                     @else
                                         <span class="badge badge-red"><span class="dot"></span> Non-Aktif</span>

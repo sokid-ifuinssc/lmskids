@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\MataKuliah;
+use App\Support\JenisTes;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/** Paket tes CPNS & kepemiluan: wadah bank soal beserta aturan subtes/topiknya. */
+class PaketController extends Controller
+{
+    public function index()
+    {
+        $paket = MataKuliah::where('kategori', '!=', JenisTes::KULIAH)
+            ->withCount(['soal', 'ujian'])->orderBy('kategori')->orderBy('nama')->get();
+        $kodeAda = MataKuliah::pluck('kode')->all();
+        $belumAda = collect(JenisTes::paketAwal())->reject(fn ($p) => in_array($p['kode'], $kodeAda, true));
+
+        return view('admin.paket.index', compact('paket', 'belumAda'));
+    }
+
+    /** Membuat paket bawaan yang belum ada; paket yang sudah ada tidak diubah. */
+    public function siapkan()
+    {
+        $n = 0;
+        foreach (JenisTes::paketAwal() as $p) {
+            $n += MataKuliah::firstOrCreate(['kode' => $p['kode']], $p + ['sks' => 1])->wasRecentlyCreated ? 1 : 0;
+        }
+
+        return back()->with('success', "$n paket awal dibuat.");
+    }
+
+    public function create(Request $request)
+    {
+        return view('admin.paket.form', ['paket' => new MataKuliah([
+            'kategori' => JenisTes::dari($request->kategori) === JenisTes::CPNS ? JenisTes::CPNS : JenisTes::KEPEMILUAN,
+            'durasi_bawaan' => 90,
+        ])]);
+    }
+
+    public function store(Request $request)
+    {
+        MataKuliah::create($this->validated($request) + ['sks' => 1]);
+
+        return redirect()->route('admin.paket.index')->with('success', 'Paket tes ditambahkan.');
+    }
+
+    public function edit(MataKuliah $paket)
+    {
+        abort_unless($paket->isPaket(), 404);
+
+        return view('admin.paket.form', compact('paket'));
+    }
+
+    public function update(Request $request, MataKuliah $paket)
+    {
+        abort_unless($paket->isPaket(), 404);
+        $lama = $paket->daftarSubtes();
+        $data = $this->validated($request, $paket);
+        $paket->update($data);
+
+        $hilang = $paket->soal()->whereIn('subtes', array_diff($lama, $paket->daftarSubtes()))->count();
+        if ($hilang > 0) {
+            session()->flash('warning', "$hilang soal masih memakai nama subtes/topik lama. Sesuaikan melalui menu Kelola Soal.");
+        }
+
+        return redirect()->route('admin.paket.index')
+            ->with('success', 'Paket diperbarui. Aturan baru berlaku untuk ujian yang dibuat setelah ini.');
+    }
+
+    public function destroy(MataKuliah $paket)
+    {
+        abort_unless($paket->isPaket(), 404);
+        if ($paket->ujian()->exists()) {
+            return back()->with('error', 'Paket sudah dipakai pada ujian dan tidak dapat dihapus.');
+        }
+        $paket->delete();
+
+        return back()->with('success', 'Paket beserta bank soalnya dihapus.');
+    }
+
+    private function validated(Request $request, ?MataKuliah $paket = null): array
+    {
+        $data = $request->validate([
+            'kode' => ['required', 'string', 'max:30', Rule::unique('mata_kuliah', 'kode')->ignore($paket?->id)],
+            'nama' => 'required|string|max:255',
+            'kategori' => ['required', Rule::in([JenisTes::CPNS, JenisTes::KEPEMILUAN])],
+            'durasi_bawaan' => 'required|integer|min:1|max:600',
+        ] + self::aturanRules(true), [], ['aturan' => 'Subtes/topik', 'durasi_bawaan' => 'Durasi']);
+
+        if ($paket && $paket->ujian()->exists()) {
+            $data['kategori'] = $paket->kategori; // jenis penilaian tidak boleh berubah setelah dipakai
+        }
+        $data['kode'] = strtoupper(trim($data['kode']));
+        $data['aturan'] = self::rapikanAturan($data['aturan']);
+
+        return $data;
+    }
+
+    public static function aturanRules(bool $wajib): array
+    {
+        return [
+            'aturan' => $wajib ? 'required|array|min:1|max:20' : 'nullable|array|max:20',
+            'aturan.*.nama' => 'required|string|max:60|distinct:ignore_case',
+            'aturan.*.jumlah' => 'required|integer|min:0|max:300',
+            'aturan.*.ambang' => 'nullable|numeric|min:0|max:9999',
+        ];
+    }
+
+    public static function rapikanAturan(array $aturan): array
+    {
+        return array_values(array_map(fn ($a) => [
+            'nama' => trim($a['nama']),
+            'jumlah' => (int) $a['jumlah'],
+            'ambang' => ($a['ambang'] ?? '') === '' ? null : (float) $a['ambang'],
+        ], $aturan));
+    }
+}

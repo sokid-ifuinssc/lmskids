@@ -52,7 +52,7 @@
                                     </span>
                                     <span style="font-size: 0.85rem; color: #94a3b8;">/ {{ $soalList->count() }}</span>
                                     <span class="badge {{ $s->isPg() ? 'badge-blue' : 'badge-amber' }}">
-                                        {{ $s->tipe_label }}
+                                        {{ $s->subtes ?: $s->tipe_label }}
                                     </span>
                                 </div>
                                 <span class="badge" style="background: #f1f5f9; font-weight: 600;">
@@ -63,12 +63,13 @@
                             <!-- Question Content -->
                             <div style="font-size: 1.05rem; line-height: 1.65; color: #1e293b; margin-bottom: 1.5rem; font-weight: 500;">
                                 {!! nl2br(e($s->pertanyaan)) !!}
+                                @include('partials.gambar-soal')
                             </div>
 
                             @if($s->isPg())
                                 <!-- Pilihan Ganda -->
                                 <div class="options-container">
-                                    @foreach(['A' => $s->opsi_a, 'B' => $s->opsi_b, 'C' => $s->opsi_c, 'D' => $s->opsi_d] as $opt => $text)
+                                    @foreach($s->opsi() as $opt => $text)
                                         @php
                                             $isChecked = strtoupper((string)$ans) === $opt;
                                         @endphp
@@ -111,6 +112,9 @@
                                 </div>
 
                                 <div style="display: flex; gap: 0.5rem;">
+                                    <button type="button" class="btn btn-outline" onclick="tandaiRagu({{ $idx }}, {{ $s->id }})">
+                                        <i class="ri-flag-line"></i> Ragu-ragu
+                                    </button>
                                     @if($idx < $soalList->count() - 1)
                                         <button type="button" class="btn btn-primary" onclick="goToQuestion({{ $idx + 1 }})">
                                             Soal Berikutnya <i class="ri-arrow-right-line"></i>
@@ -146,7 +150,10 @@
                                 @php
                                     $isAnswered = trim((string)$jawaban->get($s->id)) !== '';
                                 @endphp
-                                <button type="button"
+                                @if($s->subtes && ($idx === 0 || $soalList[$idx - 1]->subtes !== $s->subtes))
+                                    <div style="grid-column: 1 / -1; font-size: 0.74rem; font-weight: 700; color: #475569; margin-top: {{ $idx ? '0.5rem' : '0' }};">{{ $s->subtes }}</div>
+                                @endif
+                                <button type="button" data-soal="{{ $s->id }}"
                                         class="btn-num {{ $idx === 0 ? 'active' : '' }} {{ $isAnswered ? 'answered' : '' }}"
                                         id="nav-btn-{{ $idx }}"
                                         onclick="goToQuestion({{ $idx }})">
@@ -163,6 +170,10 @@
                             <div style="display: flex; align-items: center; gap: 0.5rem;">
                                 <div style="width: 14px; height: 14px; border-radius: 4px; background: #fff; border: 1px solid #cbd5e1;"></div>
                                 <span>Belum Dijawab</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <div style="width: 14px; height: 14px; border-radius: 4px; background: #f59e0b;"></div>
+                                <span>Ragu-ragu</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 0.5rem;">
                                 <div style="width: 14px; height: 14px; border-radius: 4px; border: 2px solid #2f6f4f;"></div>
@@ -323,8 +334,35 @@
         }, 800);
     }
 
+    // Tanda ragu-ragu (hanya penanda di peramban ini)
+    const simpananRagu = 'ragu-{{ $attempt->id }}';
+    let ragu = new Set();
+    try { ragu = new Set(JSON.parse(localStorage.getItem(simpananRagu) || '[]')); } catch (e) {}
+    document.querySelectorAll('.btn-num').forEach(b => b.classList.toggle('ragu', ragu.has(Number(b.dataset.soal))));
+    function tandaiRagu(idx, soalId) {
+        ragu.has(soalId) ? ragu.delete(soalId) : ragu.add(soalId);
+        document.getElementById(`nav-btn-${idx}`).classList.toggle('ragu', ragu.has(soalId));
+        try { localStorage.setItem(simpananRagu, JSON.stringify([...ragu])); } catch (e) {}
+    }
+
+    // Jawaban yang belum diterima server: dikirim ulang tiap 5 detik dan ikut saat ujian dikirim
+    const tertunda = new Map();
+    setInterval(() => tertunda.forEach((val, soalId) => saveAnswer(soalId, val)), 5000);
+    document.getElementById('formFinishExam').addEventListener('submit', sertakanTertunda);
+    function sertakanTertunda() {
+        clearTimeout(essayDebounceTimer);
+        const form = document.getElementById('formFinishExam');
+        document.querySelectorAll('textarea[id^=essay_]').forEach(t => tertunda.set(Number(t.id.slice(6)), t.value));
+        tertunda.forEach((val, soalId) => {
+            const input = document.createElement('input');
+            input.type = 'hidden'; input.name = `jawaban[${soalId}]`; input.value = val;
+            form.appendChild(input);
+        });
+    }
+
     // 4. Autosave to Backend
     function saveAnswer(soalId, val) {
+        tertunda.set(soalId, val);
         const syncEl = document.getElementById('syncStatus');
         if (syncEl) {
             syncEl.className = 'sync-badge saving';
@@ -340,13 +378,18 @@
             },
             body: JSON.stringify({ soal_id: soalId, jawaban: val })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error('Gagal menyimpan');
+            return res.json();
+        })
         .then(data => {
             if (data.selesai && data.redirect) {
                 window.location.href = data.redirect;
                 return;
             }
-            if (syncEl) {
+            if (tertunda.get(soalId) === val) tertunda.delete(soalId);
+            if (typeof data.sisa === 'number') sisaDetik = data.sisa; // samakan dengan jam server
+            if (syncEl && tertunda.size === 0) {
                 syncEl.className = 'sync-badge';
                 syncEl.innerHTML = '<i class="ri-checkbox-circle-fill"></i> <span>Tersimpan</span>';
             }
@@ -410,6 +453,7 @@
         input.name = 'alasan';
         input.value = reason;
         form.appendChild(input);
+        sertakanTertunda();
         form.submit();
     }
 

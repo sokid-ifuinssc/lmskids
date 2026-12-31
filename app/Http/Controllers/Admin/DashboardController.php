@@ -17,10 +17,10 @@ class DashboardController extends Controller
         $stats = [
             'mahasiswa' => User::mahasiswa()->count(),
             'kelas' => Kelas::count(),
-            'matakuliah' => MataKuliah::count(),
+            'matakuliah' => MataKuliah::kategori('kuliah')->count(),
             'soal' => Soal::count(),
             'ujian' => Ujian::count(),
-            'ujian_aktif' => Ujian::where('is_active', true)->count(),
+            'ujian_aktif' => Ujian::where('is_active', true)->where('waktu_selesai', '>=', now())->count(),
         ];
 
         $ujianTerdekat = Ujian::with(['mataKuliah', 'kelas'])
