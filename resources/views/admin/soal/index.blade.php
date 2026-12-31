@@ -214,6 +214,9 @@
                                 </td>
                                 <td style="text-align: right;">
                                     <div class="actions">
+                                        <a href="{{ route('admin.soal.preview', $s) }}" class="btn-icon" title="Preview &amp; Coba Soal">
+                                            <i class="ri-eye-line" style="color: #0284c7;"></i>
+                                        </a>
                                         <a href="{{ route('admin.soal.edit', $s) }}" class="btn-icon" title="Edit Soal">
                                             <i class="ri-edit-line" style="color: #ea580c;"></i>
                                         </a>

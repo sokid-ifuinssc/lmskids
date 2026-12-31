@@ -399,4 +399,85 @@ class HilalSmartSoalSchemaTest extends TestCase
             }
         }
     }
+
+    public function test_admin_can_preview_single_soal_and_full_ujian_without_saving_attempts(): void
+    {
+        $admin = $this->buatAdmin();
+        $mhs = User::create([
+            'username' => '2530801333',
+            'name' => 'Siswa Non Admin',
+            'role' => 'mahasiswa',
+            'password' => 'password',
+        ]);
+        $mk = MataKuliah::create(['kode' => 'PV01', 'nama' => 'Simulasi', 'sks' => 2, 'kategori' => 'kuliah']);
+        $passage = Passage::create(['mata_kuliah_id' => $mk->id, 'content' => 'Wacana untuk preview admin.']);
+
+        $s1 = Soal::create([
+            'mata_kuliah_id' => $mk->id,
+            'tipe' => 'pg',
+            'passage_id' => $passage->id,
+            'pertanyaan' => '<p>Pertanyaan <strong>preview</strong> satu?</p>',
+            'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'opsi_a' => 'Pilihan Alpha',
+            'opsi_b' => 'Pilihan Beta',
+            'opsi_c' => 'Pilihan Gamma',
+            'opsi_d' => 'Pilihan Delta',
+            'kunci' => 'B',
+            'pembahasan' => 'Karena Beta benar.',
+            'bobot' => 10,
+        ]);
+
+        $s2 = Soal::create([
+            'mata_kuliah_id' => $mk->id,
+            'tipe' => 'essay',
+            'pertanyaan' => 'Jelaskan contoh simulasi!',
+            'kata_kunci' => 'contoh, simulasi',
+            'bobot' => 20,
+        ]);
+
+        // Preview 1 soal
+        $this->actingAs($admin)->get(route('admin.soal.preview', $s1))
+            ->assertOk()
+            ->assertSee('Mode Simulasi Admin')
+            ->assertSee('Wacana untuk preview admin.')
+            ->assertSee('https://www.youtube.com/embed/dQw4w9WgXcQ', false)
+            ->assertSee('Pilihan Beta')
+            ->assertSee('Karena Beta benar.');
+
+        $ujian = Ujian::create([
+            'kode' => 'PV-UTS',
+            'judul' => 'UTS Preview',
+            'mata_kuliah_id' => $mk->id,
+            'jenis' => 'UTS',
+            'durasi' => 60,
+            'waktu_mulai' => now()->addHour(),
+            'waktu_selesai' => now()->addHours(2),
+            'is_active' => false,
+            'max_pelanggaran' => 3,
+        ]);
+        $ujian->soal()->attach([
+            $s1->id => ['urutan' => 1, 'halaman' => 1],
+            $s2->id => ['urutan' => 2, 'halaman' => 1],
+        ]);
+
+        // Preview seluruh ujian mode per halaman & semua soal
+        $this->actingAs($admin)->get(route('admin.ujian.preview', $ujian))
+            ->assertOk()
+            ->assertSee('Simulasi Admin (Tidak Disimpan)')
+            ->assertSee('2 soal tampil bersamaan dalam satu halaman')
+            ->assertSee('Wacana untuk preview admin.')
+            ->assertSee('Jelaskan contoh simulasi!');
+
+        $this->actingAs($admin)->get(route('admin.ujian.preview', ['ujian' => $ujian, 'mode' => 'all', 'kunci' => 0]))
+            ->assertOk()
+            ->assertSee('Pilihan Alpha')
+            ->assertDontSee('Karena Beta benar.');
+
+        // Tidak ada attempt yang dibuat di database
+        $this->assertSame(0, UjianPeserta::count());
+
+        // Non-admin tidak boleh mengakses preview admin
+        $this->actingAs($mhs)->get(route('admin.soal.preview', $s1))->assertRedirect(route('mhs.dashboard'));
+        $this->actingAs($mhs)->get(route('admin.ujian.preview', $ujian))->assertRedirect(route('mhs.dashboard'));
+    }
 }

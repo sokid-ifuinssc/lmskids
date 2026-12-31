@@ -119,10 +119,10 @@
                         <select name="ujian_id" class="form-select" onchange="this.form.submit()" style="font-weight: 600; color: #1e293b;">
                             @forelse($ujianList as $u)
                                 <option value="{{ $u->id }}" {{ $selectedUjian && $selectedUjian->id == $u->id ? 'selected' : '' }}>
-                                    {{ $u->judul }} [{{ $u->mataKuliah->nama }}] ({{ $u->label }}) {{ $u->is_active ? '🟢 Aktif' : '⚪' }}
+                                    {{ $u->judul }} [{{ $u->mataKuliah->nama }}] ({{ $u->label }}) 🟢 Aktif
                                 </option>
                             @empty
-                                <option value="">-- Belum Ada Ujian Dibuat --</option>
+                                <option value="">-- Belum Ada Ujian Aktif --</option>
                             @endforelse
                         </select>
                     </div>
@@ -179,14 +179,19 @@
     </div>
 
     @if(!$selectedUjian)
-        <!-- Empty State Belum Ada Ujian -->
+        <!-- Empty State Belum Ada Ujian Aktif -->
         <div class="card" style="text-align: center; padding: 3rem 1.5rem;">
-            <i class="ri-file-list-3-line" style="font-size: 3.5rem; color: #cbd5e1; display: block; margin-bottom: 0.75rem;"></i>
-            <h3 style="color: #1e293b; font-size: 1.2rem; margin-bottom: 0.35rem;">Belum Ada Ujian yang Dapat Dipantau</h3>
-            <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 1.25rem;">Buat ujian baru terlebih dahulu dan kaitkan dengan kelas tujuan.</p>
-            <div>
+            <i class="ri-radar-line" style="font-size: 3.5rem; color: #cbd5e1; display: block; margin-bottom: 0.75rem;"></i>
+            <h3 style="color: #1e293b; font-size: 1.2rem; margin-bottom: 0.35rem;">Belum Ada Ujian Aktif untuk Dipantau</h3>
+            <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 1.25rem;">
+                Live Monitoring hanya menampilkan ujian yang sedang berstatus <strong>Aktif</strong>. Aktifkan ujian di menu Kelola Ujian, atau lihat arsip nilai di Laporan Nilai.
+            </p>
+            <div style="display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap;">
                 <a href="{{ route('admin.ujian.index') }}" class="btn btn-primary">
-                    <i class="ri-add-line"></i> Buat Ujian Baru
+                    <i class="ri-file-list-3-line"></i> Kelola Ujian
+                </a>
+                <a href="{{ route('admin.rekap') }}" class="btn btn-outline">
+                    <i class="ri-bar-chart-box-line"></i> Laporan Nilai
                 </a>
             </div>
         </div>

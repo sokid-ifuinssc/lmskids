@@ -27,6 +27,9 @@
                 </div>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <a href="{{ route('admin.ujian.preview', $ujian) }}" class="btn btn-soft btn-sm">
+                    <i class="ri-eye-line"></i> Pratinjau Ujian
+                </a>
                 <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalGenerate').showModal()">
                     <i class="ri-magic-line" style="color: #8b5cf6;"></i> Generate Acak dari Bank
                 </button>
@@ -181,6 +184,7 @@
                             <div class="actions" style="flex-shrink: 0;">
                                 <button type="button" class="btn-icon btn-naik" onclick="geserSoal(this, -1)" title="Geser ke atas"><i class="ri-arrow-up-s-line"></i></button>
                                 <button type="button" class="btn-icon btn-turun" onclick="geserSoal(this, 1)" title="Geser ke bawah"><i class="ri-arrow-down-s-line"></i></button>
+                                <a href="{{ route('admin.soal.preview', $s) }}" class="btn-icon" title="Preview &amp; Coba Soal"><i class="ri-eye-line" style="color: #0284c7;"></i></a>
                                 <a href="{{ route('admin.soal.edit', $s) }}" class="btn-icon" title="Edit Soal"><i class="ri-edit-line" style="color: #ea580c;"></i></a>
                                 <form action="{{ route('admin.ujian.soal.detach', [$ujian, $s]) }}" method="POST" onsubmit="return confirm('Lepas soal ini dari ujian?')">
                                     @csrf
@@ -311,6 +315,9 @@
                                             @if($b->gambar || $b->hasGambarOpsi())<span class="badge badge-green" style="font-size: 0.66rem;"><i class="ri-image-line"></i> Gambar</span>@endif
                                             @if($b->video_url)<span class="badge badge-red" style="font-size: 0.66rem;"><i class="ri-youtube-line"></i> Video</span>@endif
                                             <span class="text-xs text-muted">Bobot: {{ $b->bobot }}</span>
+                                            <a href="{{ route('admin.soal.preview', $b) }}" class="text-xs" style="color: #0284c7; font-weight: 600; margin-left: auto;" onclick="event.stopPropagation();" title="Preview Soal">
+                                                <i class="ri-eye-line"></i> Preview
+                                            </a>
                                         </div>
                                     </div>
                                 </label>

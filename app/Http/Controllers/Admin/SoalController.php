@@ -83,6 +83,13 @@ class SoalController extends Controller
         return $redirect->with('success', 'Soal berhasil disimpan ke bank soal.');
     }
 
+    public function preview(Soal $soal)
+    {
+        $soal->load(['mataKuliah', 'passage']);
+
+        return view('admin.soal.preview', compact('soal'));
+    }
+
     public function edit(Soal $soal)
     {
         return view('admin.soal.form', [

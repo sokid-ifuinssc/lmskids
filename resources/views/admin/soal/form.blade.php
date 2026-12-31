@@ -19,9 +19,16 @@
                 <i class="ri-edit-2-line" style="color: #4f46e5;"></i>
                 <span>{{ $title }}</span>
             </h2>
-            <a href="{{ route('admin.soal.index', ['mk' => $soal->mata_kuliah_id]) }}" class="btn btn-sm btn-outline">
-                <i class="ri-arrow-left-line"></i> Kembali ke Bank Soal
-            </a>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                @if($isEdit)
+                    <a href="{{ route('admin.soal.preview', $soal) }}" class="btn btn-sm btn-soft">
+                        <i class="ri-eye-line"></i> Preview Soal
+                    </a>
+                @endif
+                <a href="{{ route('admin.soal.index', ['mk' => $soal->mata_kuliah_id]) }}" class="btn btn-sm btn-outline">
+                    <i class="ri-arrow-left-line"></i> Kembali ke Bank Soal
+                </a>
+            </div>
         </div>
         <div class="card-body" style="padding: 1.75rem;">
             <form action="{{ $isEdit ? route('admin.soal.update', $soal) : route('admin.soal.store') }}" method="POST" enctype="multipart/form-data">

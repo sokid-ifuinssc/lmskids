@@ -14,10 +14,10 @@ class MonitoringController extends Controller
 {
     public function index(Request $request)
     {
-        // 1. Ambil semua ujian yang ada, prioritaskan yang aktif dan terbaru
+        // 1. Ambil hanya ujian yang berstatus aktif
         $ujianList = Ujian::with(['mataKuliah', 'kelas'])
             ->withCount('pesertaKhusus')
-            ->orderByDesc('is_active')
+            ->where('is_active', true)
             ->orderByDesc('waktu_mulai')
             ->get();
 

@@ -165,6 +165,20 @@ class UjianController extends Controller
 
     // ================= Soal ujian =================
 
+    public function preview(Request $request, Ujian $ujian)
+    {
+        $ujian->load(['mataKuliah', 'kelas', 'soal.passage']);
+        $soalList = $ujian->soal->values();
+        $mode = $request->get('mode') === 'all' ? 'all' : 'interaktif';
+        $tampilkanKunci = $request->boolean('kunci', true);
+
+        $halamanData = Ujian::kelompokkanHalaman($soalList);
+        $halamanList = $halamanData['halaman'];
+        $soalKeHalaman = $halamanData['soal_ke_halaman'];
+
+        return view('admin.ujian.preview', compact('ujian', 'soalList', 'mode', 'tampilkanKunci', 'halamanList', 'soalKeHalaman'));
+    }
+
     public function soal(Request $request, Ujian $ujian)
     {
         $ujian->load(['mataKuliah', 'kelas', 'soal.mataKuliah', 'soal.passage']);

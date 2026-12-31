@@ -335,4 +335,39 @@ class MonitoringResetUjianTest extends TestCase
             ->assertOk()
             ->assertSee('Siap Lanjut');
     }
+
+    public function test_monitoring_only_lists_active_exams(): void
+    {
+        $ctx = $this->seedExamContext();
+        ['admin' => $admin, 'ujian' => $ujianAktif] = $ctx;
+
+        $ujianNonaktif = Ujian::create([
+            'kode' => 'OFF-001',
+            'judul' => 'Ujian Nonaktif Tersembunyi',
+            'mata_kuliah_id' => $ujianAktif->mata_kuliah_id,
+            'jenis' => 'UAS',
+            'durasi' => 60,
+            'waktu_mulai' => now()->subHour(),
+            'waktu_selesai' => now()->addHour(),
+            'is_active' => false,
+            'max_pelanggaran' => 3,
+        ]);
+
+        // Dropdown & tampilan monitoring hanya memuat ujian aktif
+        $this->actingAs($admin)->get(route('admin.monitoring.index'))
+            ->assertOk()
+            ->assertSee($ujianAktif->judul)
+            ->assertDontSee('Ujian Nonaktif Tersembunyi');
+
+        // Bahkan jika ujian_id nonaktif dikirim lewat URL, tetap tidak ditampilkan
+        $this->actingAs($admin)->get(route('admin.monitoring.index', ['ujian_id' => $ujianNonaktif->id]))
+            ->assertOk()
+            ->assertDontSee('Ujian Nonaktif Tersembunyi');
+
+        // Jika semua ujian nonaktif, tampilkan empty state khusus
+        $ujianAktif->update(['is_active' => false]);
+        $this->actingAs($admin)->get(route('admin.monitoring.index'))
+            ->assertOk()
+            ->assertSee('Belum Ada Ujian Aktif untuk Dipantau');
+    }
 }

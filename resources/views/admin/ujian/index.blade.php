@@ -309,6 +309,9 @@
                             </td>
                             <td style="text-align: right;">
                                 <div class="actions">
+                                    <a href="{{ route('admin.ujian.preview', $u) }}" class="btn-icon" title="Pratinjau / Coba Ujian">
+                                        <i class="ri-eye-line" style="color: #0284c7;"></i>
+                                    </a>
                                     <a href="{{ route('admin.ujian.soal', $u) }}" class="btn btn-sm btn-outline" title="Kelola Soal">
                                         <i class="ri-list-check"></i> Soal ({{ $u->soal_count }})
                                     </a>

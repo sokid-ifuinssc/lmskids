@@ -85,10 +85,12 @@ Route::middleware('auth')->group(function () {
         Route::get('soal/import', fn () => redirect()->route('admin.soal.index'));
         Route::post('soal/import', [Admin\SoalController::class, 'import'])->name('soal.import');
         Route::delete('soal/bulk', [Admin\SoalController::class, 'bulkDestroy'])->name('soal.bulk-destroy');
+        Route::get('soal/{soal}/preview', [Admin\SoalController::class, 'preview'])->name('soal.preview');
         Route::resource('soal', Admin\SoalController::class)->except(['show']);
 
         // Ujian
         Route::patch('ujian/{ujian}/toggle', [Admin\UjianController::class, 'toggle'])->name('ujian.toggle');
+        Route::get('ujian/{ujian}/preview', [Admin\UjianController::class, 'preview'])->name('ujian.preview');
         Route::get('ujian/{ujian}/soal', [Admin\UjianController::class, 'soal'])->name('ujian.soal');
         Route::post('ujian/{ujian}/soal', [Admin\UjianController::class, 'attachSoal'])->name('ujian.soal.attach');
         Route::post('ujian/{ujian}/soal/generate', [Admin\UjianController::class, 'generateSoal'])->name('ujian.soal.generate');
