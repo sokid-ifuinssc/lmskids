@@ -70,12 +70,20 @@
                     </a>
                     @php
                         $pendingUsersCount = \App\Models\User::mahasiswa()->where('is_active', false)->count();
+                        $tanpaKelasNavCount = \App\Models\User::mahasiswa()->whereNull('kelas_id')->count();
                     @endphp
                     <a href="{{ route('admin.mahasiswa.index') }}" class="{{ request()->routeIs('admin.mahasiswa.*') ? 'active' : '' }}">
                         <i class="ri-group-line"></i>
                         <span style="flex: 1;">Data Pengguna</span>
                         @if($pendingUsersCount > 0)
                             <span class="badge badge-amber" style="font-size: 0.7rem;">{{ $pendingUsersCount }}</span>
+                        @endif
+                    </a>
+                    <a href="{{ route('admin.kelas.index') }}" class="{{ request()->routeIs('admin.kelas.*') ? 'active' : '' }}">
+                        <i class="ri-community-line"></i>
+                        <span style="flex: 1;">Kelola Kelas</span>
+                        @if($tanpaKelasNavCount > 0)
+                            <span class="badge badge-blue" style="font-size: 0.7rem;" title="{{ $tanpaKelasNavCount }} pengguna belum punya kelas">{{ $tanpaKelasNavCount }}</span>
                         @endif
                     </a>
                     <a href="{{ route('admin.matakuliah.index') }}" class="{{ request()->routeIs('admin.matakuliah.*') ? 'active' : '' }}">
@@ -85,10 +93,6 @@
                     <a href="{{ route('admin.paket.index') }}" class="{{ request()->routeIs('admin.paket.*') ? 'active' : '' }}">
                         <i class="ri-folder-settings-line"></i>
                         <span>Paket Tes</span>
-                    </a>
-                    <a href="{{ route('admin.kelas.index') }}" class="{{ request()->routeIs('admin.kelas.*') ? 'active' : '' }}">
-                        <i class="ri-community-line"></i>
-                        <span>Kelas & Kelompok</span>
                     </a>
                     <a href="{{ route('admin.rekap') }}" class="{{ request()->routeIs('admin.rekap*') ? 'active' : '' }}">
                         <i class="ri-bar-chart-box-line"></i>

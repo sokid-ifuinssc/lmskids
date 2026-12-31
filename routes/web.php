@@ -61,6 +61,10 @@ Route::middleware('auth')->group(function () {
 
         // Kelas
         Route::delete('kelas/bulk', [Admin\KelasController::class, 'bulkDestroy'])->name('kelas.bulk-destroy');
+        Route::get('kelas/{kelas}/anggota', [Admin\KelasController::class, 'anggota'])->name('kelas.anggota');
+        Route::post('kelas/{kelas}/anggota', [Admin\KelasController::class, 'storeAnggota'])->name('kelas.anggota.store');
+        Route::post('kelas/{kelas}/anggota/pindah', [Admin\KelasController::class, 'pindahAnggota'])->name('kelas.anggota.pindah');
+        Route::delete('kelas/{kelas}/anggota', [Admin\KelasController::class, 'destroyAnggota'])->name('kelas.anggota.destroy');
         Route::resource('kelas', Admin\KelasController::class)->except(['show', 'create', 'edit'])
             ->parameters(['kelas' => 'kelas']);
 
