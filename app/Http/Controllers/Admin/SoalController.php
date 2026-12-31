@@ -348,13 +348,13 @@ class SoalController extends Controller
             return $excel->download('template_soal_essay.xlsx', ['pertanyaan', 'kata_kunci', 'bobot', 'wacana', 'video_url'], [
                 ['Jelaskan pengertian basis data!', 'kumpulan data, terorganisir, terstruktur, tabel', 5, '', ''],
                 ['Sebutkan fungsi DBMS!', 'mengelola, menyimpan, keamanan, akses data', 5, '', ''],
-            ], 'Soal Essay', ['Kata kunci dipisahkan koma. Kolom wacana dan video_url bersifat opsional (boleh kosong).']);
+            ], 'Soal Essay', ['Kata kunci dipisahkan koma. Kolom wacana dan video_url bersifat opsional. Gambar dapat disisipkan langsung ke sel pertanyaan atau kolom gambar.']);
         }
         if ($tipe === 'pg') {
-            return $excel->download('template_soal_pg.xlsx', ['pertanyaan', 'a', 'b', 'c', 'd', 'e', 'kunci', 'bobot', 'wacana', 'video_url'], [
-                ['Ibukota Indonesia adalah ...', 'Bandung', 'Jakarta', 'Surabaya', 'Medan', '', 'B', 1, '', ''],
-                ['2 + 2 = ...', '3', '4', '5', '6', '', 'B', 1, '', ''],
-            ], 'Soal PG', ['Kolom kunci diisi huruf A/B/C/D/E. Kolom e, wacana, dan video_url bersifat opsional. Gambar diunggah manual melalui Edit Soal.']);
+            return $excel->download('template_soal_pg.xlsx', ['pertanyaan', 'gambar', 'a', 'gambar_a', 'b', 'gambar_b', 'c', 'gambar_c', 'd', 'gambar_d', 'e', 'gambar_e', 'kunci', 'bobot', 'wacana', 'video_url'], [
+                ['Ibukota Indonesia adalah ...', '', 'Bandung', '', 'Jakarta', '', 'Surabaya', '', 'Medan', '', '', '', 'B', 1, '', ''],
+                ['2 + 2 = ...', '', '3', '', '4', '', '5', '', '6', '', '', '', 'B', 1, '', ''],
+            ], 'Soal PG', ['Kolom kunci diisi huruf A/B/C/D/E. Sisipkan gambar langsung di kolom pertanyaan/gambar atau di kolom a–e/gambar_a–gambar_e (opsi boleh teks saja, gambar saja, atau keduanya).']);
         }
 
         // Paket tes: CPNS, Kepemiluan, atau kategori latihan dinamis lainnya
@@ -446,6 +446,53 @@ class SoalController extends Controller
         return $excel->download("bank_soal_pg{$suffix}.xlsx", ['pertanyaan', 'a', 'b', 'c', 'd', 'e', 'kunci', 'bobot', 'wacana', 'video_url'], $rows, 'Soal PG');
     }
 
+    /** Simpan gambar hasil ekstrak dari sel Excel ke public/uploads/soal(/opsi). */
+    private static function simpanGambarExcel(array $rowImages, array &$savedFiles): array
+    {
+        $gambarSoal = null;
+        $opsiGambar = [];
+
+        $simpan = function (array $imgData, string $subdir) use (&$savedFiles): string {
+            $dir = public_path($subdir);
+            if (! File::isDirectory($dir)) {
+                File::makeDirectory($dir, 0755, true);
+            }
+            $nama = Str::random(24) . '.' . $imgData['ext'];
+            $fullPath = $dir . DIRECTORY_SEPARATOR . $nama;
+            File::put($fullPath, $imgData['bytes']);
+            $savedFiles[] = $fullPath;
+
+            return trim($subdir, '/') . '/' . $nama;
+        };
+
+        $soalImgData = $rowImages['gambar'] ?? $rowImages['pertanyaan'] ?? null;
+        if (is_array($soalImgData) && ! empty($soalImgData['bytes'])) {
+            $gambarSoal = $simpan($soalImgData, 'uploads/soal');
+        }
+
+        foreach (['A', 'B', 'C', 'D', 'E'] as $opt) {
+            $lower = strtolower($opt);
+            $optImgData = $rowImages['gambar_' . $lower] ?? $rowImages[$lower] ?? null;
+            if (is_array($optImgData) && ! empty($optImgData['bytes'])) {
+                $opsiGambar[$opt] = $simpan($optImgData, 'uploads/soal/opsi');
+            }
+        }
+
+        return [
+            'gambar' => $gambarSoal,
+            'opsi_gambar' => $opsiGambar,
+        ];
+    }
+
+    private static function hapusDaftarFile(array $paths): void
+    {
+        foreach ($paths as $p) {
+            if (is_string($p) && File::exists($p)) {
+                File::delete($p);
+            }
+        }
+    }
+
     public function import(Request $request, ExcelService $excel)
     {
         @ini_set('memory_limit', '512M');
@@ -454,7 +501,7 @@ class SoalController extends Controller
         $request->validate([
             'mata_kuliah_id' => 'required|exists:mata_kuliah,id',
             'tipe' => 'required|in:pg,essay,paket',
-            'file' => 'required|file|mimes:xlsx,xls,csv|max:5120',
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:15360',
             'ujian_id' => 'nullable|exists:ujian,id',
         ], [], ['mata_kuliah_id' => 'Mata kuliah', 'file' => 'File Excel']);
 
@@ -470,101 +517,139 @@ class SoalController extends Controller
         $required = $tipe === 'pg' ? ['pertanyaan', 'a', 'b', 'c', 'd', 'kunci'] : ['pertanyaan', 'kata_kunci'];
 
         try {
-            $rows = $excel->read($request->file('file'), $required);
+            $rows = $excel->readWithImages($request->file('file'), $required);
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal membaca file: ' . $e->getMessage());
         }
 
-        $masuk = $lewati = 0;
+        $masuk = $lewati = $jumlahGambar = 0;
         $ids = [];
-        DB::transaction(function () use ($rows, $tipe, $request, &$masuk, &$lewati, &$ids) {
-            foreach ($rows as $r) {
-                $bobot = max(1, (int) ($r['bobot'] ?? 1) ?: 1);
-                $wacanaText = trim(HtmlSoal::sanitasi((string) ($r['wacana'] ?? '')));
-                $passageId = null;
-                if ($wacanaText !== '') {
-                    $passageId = Passage::firstOrCreate([
-                        'mata_kuliah_id' => $request->mata_kuliah_id,
-                        'content' => $wacanaText,
-                    ])->id;
-                }
-                $videoUrl = trim((string) ($r['video_url'] ?? ''));
-                $videoUrl = ($videoUrl !== '' && filter_var($videoUrl, FILTER_VALIDATE_URL)) ? mb_substr($videoUrl, 0, 255) : null;
+        $savedFiles = [];
+        try {
+            DB::transaction(function () use ($rows, $tipe, $request, &$masuk, &$lewati, &$ids, &$jumlahGambar, &$savedFiles) {
+                foreach ($rows as $r) {
+                    $rowSaved = [];
+                    $imgInfo = self::simpanGambarExcel($r['_images'] ?? [], $rowSaved);
+                    $gambarSoal = $imgInfo['gambar'];
+                    $opsiGambar = $imgInfo['opsi_gambar'];
 
-                if ($tipe === 'pg') {
-                    $kunci = strtoupper(trim($r['kunci'] ?? ''));
-                    $opsiE = trim((string) ($r['e'] ?? ''));
-                    if (($r['pertanyaan'] ?? '') === '' || ! in_array($kunci, ['A', 'B', 'C', 'D', 'E'], true)
-                        || ($kunci === 'E' && $opsiE === '')
-                        || ($r['a'] ?? '') === '' || ($r['b'] ?? '') === '' || ($r['c'] ?? '') === '' || ($r['d'] ?? '') === '') {
+                    $bobot = max(1, (int) ($r['bobot'] ?? 1) ?: 1);
+                    $wacanaText = trim(HtmlSoal::sanitasi((string) ($r['wacana'] ?? '')));
+                    $passageId = null;
+                    if ($wacanaText !== '') {
+                        $passageId = Passage::firstOrCreate([
+                            'mata_kuliah_id' => $request->mata_kuliah_id,
+                            'content' => $wacanaText,
+                        ])->id;
+                    }
+                    $videoUrl = trim((string) ($r['video_url'] ?? ''));
+                    $videoUrl = ($videoUrl !== '' && filter_var($videoUrl, FILTER_VALIDATE_URL)) ? mb_substr($videoUrl, 0, 255) : null;
+
+                    $teksPertanyaan = trim((string) ($r['pertanyaan'] ?? ''));
+                    if ($teksPertanyaan === '' && $gambarSoal === null) {
+                        self::hapusDaftarFile($rowSaved);
                         $lewati++;
                         continue;
                     }
-                    $soal = Soal::create([
-                        'mata_kuliah_id' => $request->mata_kuliah_id, 'tipe' => 'pg',
-                        'pertanyaan' => HtmlSoal::sanitasi($r['pertanyaan']),
-                        'opsi_a' => HtmlSoal::sanitasi($r['a']), 'opsi_b' => HtmlSoal::sanitasi($r['b']),
-                        'opsi_c' => HtmlSoal::sanitasi($r['c']), 'opsi_d' => HtmlSoal::sanitasi($r['d']),
-                        'opsi_e' => $opsiE !== '' ? HtmlSoal::sanitasi($opsiE) : null,
-                        'kunci' => $kunci, 'bobot' => $bobot,
-                        'passage_id' => $passageId, 'video_url' => $videoUrl,
-                    ]);
-                } else {
-                    if (($r['pertanyaan'] ?? '') === '' || ($r['kata_kunci'] ?? '') === '') {
-                        $lewati++;
-                        continue;
+
+                    if ($tipe === 'pg') {
+                        $kunci = strtoupper(trim($r['kunci'] ?? ''));
+                        $opsiE = trim((string) ($r['e'] ?? ''));
+                        $validOpsi = fn (string $opt) => trim((string) ($r[strtolower($opt)] ?? '')) !== '' || ! empty($opsiGambar[$opt]);
+
+                        if (! in_array($kunci, ['A', 'B', 'C', 'D', 'E'], true)
+                            || ($kunci === 'E' && ! $validOpsi('E'))
+                            || ! $validOpsi('A') || ! $validOpsi('B') || ! $validOpsi('C') || ! $validOpsi('D')) {
+                            self::hapusDaftarFile($rowSaved);
+                            $lewati++;
+                            continue;
+                        }
+                        $soal = Soal::create([
+                            'mata_kuliah_id' => $request->mata_kuliah_id, 'tipe' => 'pg',
+                            'pertanyaan' => HtmlSoal::sanitasi($teksPertanyaan),
+                            'opsi_a' => HtmlSoal::sanitasi((string) ($r['a'] ?? '')),
+                            'opsi_b' => HtmlSoal::sanitasi((string) ($r['b'] ?? '')),
+                            'opsi_c' => HtmlSoal::sanitasi((string) ($r['c'] ?? '')),
+                            'opsi_d' => HtmlSoal::sanitasi((string) ($r['d'] ?? '')),
+                            'opsi_e' => $opsiE !== '' ? HtmlSoal::sanitasi($opsiE) : null,
+                            'opsi_gambar' => ! empty($opsiGambar) ? $opsiGambar : null,
+                            'gambar' => $gambarSoal,
+                            'kunci' => $kunci, 'bobot' => $bobot,
+                            'passage_id' => $passageId, 'video_url' => $videoUrl,
+                        ]);
+                    } else {
+                        if (($r['kata_kunci'] ?? '') === '') {
+                            self::hapusDaftarFile($rowSaved);
+                            $lewati++;
+                            continue;
+                        }
+                        $soal = Soal::create([
+                            'mata_kuliah_id' => $request->mata_kuliah_id, 'tipe' => 'essay',
+                            'pertanyaan' => HtmlSoal::sanitasi($teksPertanyaan),
+                            'gambar' => $gambarSoal,
+                            'kata_kunci' => $r['kata_kunci'], 'bobot' => $bobot,
+                            'passage_id' => $passageId, 'video_url' => $videoUrl,
+                        ]);
                     }
-                    $soal = Soal::create([
-                        'mata_kuliah_id' => $request->mata_kuliah_id, 'tipe' => 'essay',
-                        'pertanyaan' => HtmlSoal::sanitasi($r['pertanyaan']),
-                        'kata_kunci' => $r['kata_kunci'], 'bobot' => $bobot,
-                        'passage_id' => $passageId, 'video_url' => $videoUrl,
-                    ]);
-                }
-                $ids[] = $soal->id;
-                $masuk++;
-            }
 
-            // Jika import dilakukan dari halaman ujian, langsung pasang ke ujian tersebut
-            if ($request->ujian_id && $ids) {
-                $ujian = \App\Models\Ujian::find($request->ujian_id);
-                $start = (int) $ujian->soal()->max('ujian_soal.urutan');
-                $attach = [];
-                foreach ($ids as $i => $id) {
-                    $attach[$id] = ['urutan' => $start + $i + 1];
+                    $savedFiles = array_merge($savedFiles, $rowSaved);
+                    $jumlahGambar += count($rowSaved);
+                    $ids[] = $soal->id;
+                    $masuk++;
                 }
-                $ujian->soal()->syncWithoutDetaching($attach);
-            }
-        });
 
-        return back()->with('success', "Import selesai: $masuk soal masuk ke bank soal" . ($request->ujian_id ? ' & ujian' : '') . ", $lewati baris dilewati.");
+                // Jika import dilakukan dari halaman ujian, langsung pasang ke ujian tersebut
+                if ($request->ujian_id && $ids) {
+                    $ujian = \App\Models\Ujian::find($request->ujian_id);
+                    $start = (int) $ujian->soal()->max('ujian_soal.urutan');
+                    $attach = [];
+                    foreach ($ids as $i => $id) {
+                        $attach[$id] = ['urutan' => $start + $i + 1];
+                    }
+                    $ujian->soal()->syncWithoutDetaching($attach);
+                }
+            });
+        } catch (\Throwable $e) {
+            self::hapusDaftarFile($savedFiles);
+
+            return back()->with('error', 'Gagal mengimpor file: ' . $e->getMessage());
+        }
+
+        $infoGambar = $jumlahGambar > 0 ? " ($jumlahGambar gambar tersemat ikut tersimpan)" : '';
+
+        return back()->with('success', "Import selesai: $masuk soal masuk ke bank soal" . ($request->ujian_id ? ' & ujian' : '') . "$infoGambar, $lewati baris dilewati.");
     }
 
-    /** Import soal CPNS/kepemiluan. Bila ada baris salah, tidak ada yang disimpan dan barisnya ditampilkan. */
+    /** Import soal CPNS/kepemiluan (mendukung gambar tersemat). Bila ada baris salah, tidak ada yang disimpan dan file gambar dibersihkan. */
     private function importPaket(Request $request, ExcelService $excel, MataKuliah $paket)
     {
         try {
-            $rows = $excel->read($request->file('file'), ['subtes', 'pertanyaan', 'a', 'b', 'c', 'd']);
+            $rows = $excel->readWithImages($request->file('file'), ['subtes', 'pertanyaan', 'a', 'b', 'c', 'd']);
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal membaca file: ' . $e->getMessage());
         }
 
         $subtes = collect($paket->daftarSubtes())->keyBy(fn ($n) => mb_strtolower($n));
         $huruf = ['a', 'b', 'c', 'd', 'e'];
-        $siap = $salah = [];
+        $siap = $salah = $savedFiles = [];
+        $jumlahGambar = 0;
 
         foreach ($rows as $i => $r) {
             $g = fn ($k) => trim((string) ($r[$k] ?? ''));
+            $rowImages = $r['_images'] ?? [];
+            $punyaGambarSoal = ! empty($rowImages['gambar']) || ! empty($rowImages['pertanyaan']);
+            $punyaGambarOpsi = fn (string $h) => ! empty($rowImages['gambar_' . $h]) || ! empty($rowImages[$h]);
+
             $masalah = [];
             $namaSubtes = $subtes->get(mb_strtolower($g('subtes')));
             if (! $namaSubtes) {
                 $masalah[] = 'subtes "' . $g('subtes') . '" tidak ada di paket ini';
             }
-            if ($g('pertanyaan') === '') {
+            if ($g('pertanyaan') === '' && ! $punyaGambarSoal) {
                 $masalah[] = 'pertanyaan kosong';
             }
             foreach (['a', 'b', 'c', 'd'] as $h) {
-                if ($g($h) === '') {
+                if ($g($h) === '' && ! $punyaGambarOpsi($h)) {
                     $masalah[] = 'opsi ' . strtoupper($h) . ' kosong';
                 }
             }
@@ -574,10 +659,10 @@ class SoalController extends Controller
             if ($nilai) {
                 $urut = array_values($nilai);
                 sort($urut);
-                if ($urut !== ['1', '2', '3', '4', '5'] || $g('e') === '') {
+                if ($urut !== ['1', '2', '3', '4', '5'] || ($g('e') === '' && ! $punyaGambarOpsi('e'))) {
                     $masalah[] = 'nilai opsi harus 1-5, masing-masing sekali, dan opsi E terisi';
                 }
-            } elseif (! in_array($kunci, ['A', 'B', 'C', 'D', 'E'], true) || ($kunci === 'E' && $g('e') === '')) {
+            } elseif (! in_array($kunci, ['A', 'B', 'C', 'D', 'E'], true) || ($kunci === 'E' && $g('e') === '' && ! $punyaGambarOpsi('e'))) {
                 $masalah[] = 'kunci tidak valid';
             }
 
@@ -585,10 +670,18 @@ class SoalController extends Controller
                 $salah[] = 'Soal ke-' . ($i + 1) . ': ' . implode('; ', $masalah);
                 continue;
             }
+
+            $rowSaved = [];
+            $imgInfo = self::simpanGambarExcel($rowImages, $rowSaved);
+            $savedFiles = array_merge($savedFiles, $rowSaved);
+            $jumlahGambar += count($rowSaved);
+
             $bawaan = JenisTes::isSkdCpns($paket->kategori) ? 5 : 1;
             $siap[] = [
                 'mata_kuliah_id' => $paket->id, 'tipe' => 'pg', 'subtes' => $namaSubtes, 'pertanyaan' => $g('pertanyaan'),
                 'opsi_a' => $g('a'), 'opsi_b' => $g('b'), 'opsi_c' => $g('c'), 'opsi_d' => $g('d'), 'opsi_e' => $g('e') ?: null,
+                'gambar' => $imgInfo['gambar'],
+                'opsi_gambar' => ! empty($imgInfo['opsi_gambar']) ? $imgInfo['opsi_gambar'] : null,
                 'kunci' => $nilai ? null : $kunci,
                 'bobot' => $nilai ? 5 : min(100, max(1, (int) $g('bobot') ?: $bawaan)),
                 'bobot_opsi' => $nilai ? array_map('intval', $nilai) : null,
@@ -597,6 +690,7 @@ class SoalController extends Controller
         }
 
         if ($salah) {
+            self::hapusDaftarFile($savedFiles);
             $tampil = array_slice($salah, 0, 20);
             if (count($salah) > 20) {
                 $tampil[] = 'dan ' . (count($salah) - 20) . ' baris lainnya.';
@@ -605,9 +699,17 @@ class SoalController extends Controller
             return back()->withErrors(array_merge(['Import dibatalkan, belum ada soal yang disimpan. Perbaiki baris berikut:'], $tampil));
         }
 
-        DB::transaction(fn () => array_map(fn ($d) => Soal::create($d), $siap));
+        try {
+            DB::transaction(fn () => array_map(fn ($d) => Soal::create($d), $siap));
+        } catch (\Throwable $e) {
+            self::hapusDaftarFile($savedFiles);
+
+            return back()->with('error', 'Gagal menyimpan soal: ' . $e->getMessage());
+        }
+
+        $infoGambar = $jumlahGambar > 0 ? " ($jumlahGambar gambar tersemat ikut tersimpan)" : '';
 
         return redirect()->route('admin.soal.index', ['mk' => $paket->id])
-            ->with('success', count($siap) . " soal masuk ke bank soal {$paket->nama}.");
+            ->with('success', count($siap) . " soal masuk ke bank soal {$paket->nama}{$infoGambar}.");
     }
 }

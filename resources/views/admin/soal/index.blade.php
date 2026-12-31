@@ -304,22 +304,32 @@
                     @endif
                     <div id="formatPillsPG" class="code-tags" style="{{ $isPaket ? 'display: none;' : '' }}">
                         <code>pertanyaan</code>
+                        <code>gambar (opsional)</code>
                         <code>a</code>
+                        <code>gambar_a</code>
                         <code>b</code>
+                        <code>gambar_b</code>
                         <code>c</code>
+                        <code>gambar_c</code>
                         <code>d</code>
-                        <code>e (opsional)</code>
+                        <code>gambar_d</code>
+                        <code>e</code>
+                        <code>gambar_e</code>
                         <code>kunci</code>
                         <code>bobot</code>
-                        <code>wacana (opsional)</code>
-                        <code>video_url (opsional)</code>
+                        <code>wacana</code>
+                        <code>video_url</code>
                     </div>
                     <div id="formatPillsEssay" class="code-tags" style="display: none;">
                         <code>pertanyaan</code>
+                        <code>gambar (opsional)</code>
                         <code>kata_kunci</code>
                         <code>bobot</code>
                         <code>wacana (opsional)</code>
                         <code>video_url (opsional)</code>
+                    </div>
+                    <div class="text-xs" style="color: #166534; margin-top: 0.5rem;">
+                        <i class="ri-image-add-line"></i> <strong>Dukung gambar tersemat di Excel (<code>.xlsx</code>):</strong> sisipkan gambar langsung ke sel <code>pertanyaan</code> / <code>gambar</code> maupun ke kolom <code>a–e</code> / <code>gambar_a–gambar_e</code> (opsi jawaban boleh gambar saja tanpa teks). Maks. 15 MB per file Excel.
                     </div>
                 </div>
 
@@ -329,7 +339,7 @@
                     <div style="font-weight: 700; color: #1e293b; margin-top: 0.5rem; font-size: 1.05rem;">
                         Drag & Drop atau Klik untuk Upload
                     </div>
-                    <div class="text-xs text-muted" style="margin-top: 0.25rem;">Format didukung: .xlsx atau .xls (Maks 5MB)</div>
+                    <div class="text-xs text-muted" style="margin-top: 0.25rem;">Format didukung: .xlsx atau .xls (Maks 15MB, mendukung gambar tersemat di .xlsx)</div>
                     <div class="fname" id="fileSoalName"></div>
                     <input type="file" name="file" id="fileSoal" accept=".xlsx,.xls,.csv" required onchange="displayFilename(this, 'fileSoalName')">
                 </div>
