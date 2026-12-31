@@ -8,90 +8,117 @@
 
 @section('content')
     <div class="card card-accent">
-        <div class="card-header">
-            <div>
-                <h2 style="font-size: 1.15rem; color: #1e293b; font-weight: 700; margin: 0 0 0.2rem;">
-                    <i class="ri-team-line" style="color: #4f46e5;"></i>
-                    <span>Data Pengguna</span>
-                </h2>
-                <div class="sub">Daftar dosen dan mahasiswa yang terdaftar di sistem</div>
-            </div>
-
-            <!-- Filters & Actions Matching Reference Screenshot -->
-            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                <form action="{{ route('admin.mahasiswa.index') }}" method="GET" class="filters">
-                    @if(request('jenis'))
-                        <input type="hidden" name="jenis" value="{{ request('jenis') }}">
-                    @endif
-                    @if(request('program'))
-                        <input type="hidden" name="program" value="{{ request('program') }}">
-                    @endif
-                    <select name="kelas" class="form-select" onchange="this.form.submit()" style="min-width: 150px; min-height: 36px; font-size: 0.85rem;">
-                        <option value="">Semua Kelas</option>
-                        <option value="none" {{ request('kelas') === 'none' ? 'selected' : '' }}>Belum Ada Kelas ({{ $tanpaKelasCount }})</option>
-                        @foreach($kelasList as $k)
-                            <option value="{{ $k->id }}" {{ request('kelas') == $k->id ? 'selected' : '' }}>
-                                {{ $k->nama }} ({{ $k->mahasiswa_count }})
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <select name="status" class="form-select" onchange="this.form.submit()" style="min-width: 155px; min-height: 36px; font-size: 0.85rem;">
-                        <option value="">Semua Status</option>
-                        <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Menunggu Validasi ({{ $pendingCount }})</option>
-                        <option value="aktif" {{ request('status') === 'aktif' ? 'selected' : '' }}>Aktif</option>
-                        <option value="unverified" {{ request('status') === 'unverified' ? 'selected' : '' }}>Belum Verifikasi Email</option>
-                    </select>
-
-                    <div class="search">
-                        <i class="ri-search-line"></i>
-                        <input type="text" name="q" class="form-control" placeholder="Cari NIM / NIK / Nama / HP..." value="{{ request('q') }}" style="min-height: 36px; font-size: 0.85rem; width: 200px;">
-                    </div>
-
-                    <a href="{{ route('admin.mahasiswa.index') }}" class="btn btn-outline btn-sm" title="Refresh Data">
-                        <i class="ri-refresh-line"></i> Refresh
-                    </a>
-                </form>
-
-                <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalImportMhs').showModal()" title="Import Mahasiswa dari File Excel">
-                    <i class="ri-file-excel-2-line" style="color: #10b981;"></i> Import Excel
-                </button>
-                <a href="{{ route('admin.mahasiswa.export', ['kelas' => request('kelas'), 'status' => request('status'), 'jenis' => request('jenis'), 'program' => request('program'), 'q' => request('q')]) }}" class="btn btn-outline btn-sm" title="Export Excel">
-                    <i class="ri-download-2-line"></i> Export
-                </a>
-                <button type="button" class="btn btn-outline btn-sm" style="color: #b45309; border-color: #fcd34d; background: #fffbeb;" onclick="document.getElementById('modalResetMassal').showModal()" title="Reset password sementara per kelas dan unduh Excel satu kali">
-                    <i class="ri-key-2-line"></i> Reset Massal
-                </button>
-                <button type="button" class="btn btn-outline btn-sm" style="color: #0369a1; border-color: #7dd3fc; background: #f0f9ff;" onclick="document.getElementById('modalLoginSebagai').showModal()" title="Pilih pengguna dan masuk sebagai pengguna tersebut">
-                    <i class="ri-user-shared-line"></i> Login Sebagai
-                </button>
-                <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('modalTambahMhs').showModal()">
-                    <i class="ri-user-add-line"></i> Tambah Mahasiswa
-                </button>
-            </div>
-        </div>
-
-        <!-- Tab Pembeda Jenis Pengguna & Program Latihan -->
-        <div style="padding: 0.75rem 1.25rem; border-bottom: 1px solid #e2e8f0; background: #ffffff; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <!-- Tab Pembeda Jenis Pengguna & Program Latihan (gaya Hilal Smart) -->
+        <div style="padding: 0.7rem 1.25rem 0; border-bottom: 1px solid #e2e8f0; background: #ffffff; display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: flex-end;">
+            @php
+                $tabStyle = fn ($active) => $active
+                    ? 'border-bottom: 3px solid #0284c7; color: #0284c7; font-weight: 700; background: transparent;'
+                    : 'border-bottom: 3px solid transparent; color: #475569; font-weight: 500; background: transparent;';
+            @endphp
             <a href="{{ route('admin.mahasiswa.index', array_filter(['status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
-               class="btn btn-sm {{ !request('jenis') && !request('program') ? 'btn-primary' : 'btn-outline' }}">
-                Semua ({{ $mahasiswaKampusCount + $pesertaUmumCount }})
+               style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 0.9rem; font-size: 0.85rem; text-decoration: none; {{ $tabStyle(!request('jenis') && !request('program')) }}">
+                <i class="ri-group-line"></i>
+                <span>Semua</span>
+                <span class="badge" style="background: {{ !request('jenis') && !request('program') ? '#e0f2fe' : '#f1f5f9' }}; color: {{ !request('jenis') && !request('program') ? '#0369a1' : '#64748b' }}; font-size: 0.7rem;">{{ $mahasiswaKampusCount + $pesertaUmumCount }}</span>
             </a>
             <a href="{{ route('admin.mahasiswa.index', array_filter(['jenis' => 'mahasiswa', 'status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
-               class="btn btn-sm {{ request('jenis') === 'mahasiswa' ? 'btn-green' : 'btn-outline' }}">
-                <i class="ri-graduation-cap-line"></i> Mahasiswa ({{ $mahasiswaKampusCount }})
+               style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 0.9rem; font-size: 0.85rem; text-decoration: none; {{ $tabStyle(request('jenis') === 'mahasiswa') }}">
+                <i class="ri-graduation-cap-line"></i>
+                <span>Mahasiswa</span>
+                <span class="badge" style="background: {{ request('jenis') === 'mahasiswa' ? '#dcfce7' : '#f1f5f9' }}; color: {{ request('jenis') === 'mahasiswa' ? '#15803d' : '#64748b' }}; font-size: 0.7rem;">{{ $mahasiswaKampusCount }}</span>
             </a>
             <a href="{{ route('admin.mahasiswa.index', array_filter(['jenis' => 'umum', 'status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
-               class="btn btn-sm {{ request('jenis') === 'umum' && !request('program') ? 'btn-primary' : 'btn-outline' }}">
-                <i class="ri-user-star-line"></i> Peserta Latihan / Lainnya ({{ $pesertaUmumCount }})
+               style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.65rem 0.9rem; font-size: 0.85rem; text-decoration: none; {{ $tabStyle(request('jenis') === 'umum' && !request('program')) }}">
+                <i class="ri-user-star-line"></i>
+                <span>Peserta Latihan</span>
+                <span class="badge" style="background: {{ request('jenis') === 'umum' && !request('program') ? '#e0f2fe' : '#f1f5f9' }}; color: {{ request('jenis') === 'umum' && !request('program') ? '#0369a1' : '#64748b' }}; font-size: 0.7rem;">{{ $pesertaUmumCount }}</span>
             </a>
             @foreach($kategoriLatihanList as $kl)
                 <a href="{{ route('admin.mahasiswa.index', array_filter(['program' => $kl->slug, 'status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
-                   class="btn btn-sm {{ request('program') === $kl->slug ? 'btn-primary' : 'btn-outline' }}"
-                   style="font-size: 0.78rem;">
-                    <i class="{{ $kl->ikon }}"></i> {{ $kl->nama }} ({{ $kl->users_count }})
+                   style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.65rem 0.85rem; font-size: 0.82rem; text-decoration: none; {{ $tabStyle(request('program') === $kl->slug) }}">
+                    <i class="{{ $kl->ikon }}"></i>
+                    <span>{{ $kl->nama }}</span>
+                    <span class="badge" style="background: {{ request('program') === $kl->slug ? '#e0f2fe' : '#f1f5f9' }}; color: {{ request('program') === $kl->slug ? '#0369a1' : '#64748b' }}; font-size: 0.7rem;">{{ $kl->users_count }}</span>
                 </a>
             @endforeach
+        </div>
+
+        <!-- Baris Filter & Tombol Tambah (satu baris rapi) -->
+        <div class="card-header" style="border-bottom: 1px solid #f1f5f9; gap: 0.75rem;">
+            <form action="{{ route('admin.mahasiswa.index') }}" method="GET" class="filters" style="flex: 1;">
+                @if(request('jenis'))
+                    <input type="hidden" name="jenis" value="{{ request('jenis') }}">
+                @endif
+                @if(request('program'))
+                    <input type="hidden" name="program" value="{{ request('program') }}">
+                @endif
+                <div class="search" style="flex: 1; max-width: 300px; min-width: 190px;">
+                    <i class="ri-search-line"></i>
+                    <input type="text" name="q" class="form-control" placeholder="Cari nama / NIM / NIK / HP..." value="{{ request('q') }}" style="min-height: 38px; font-size: 0.85rem; width: 100%;">
+                </div>
+
+                <select name="kelas" class="form-select" onchange="this.form.submit()" style="min-width: 155px; min-height: 38px; font-size: 0.85rem;">
+                    <option value="">Semua kelas</option>
+                    <option value="none" {{ request('kelas') === 'none' ? 'selected' : '' }}>Belum Ada Kelas ({{ $tanpaKelasCount }})</option>
+                    @foreach($kelasList as $k)
+                        <option value="{{ $k->id }}" {{ request('kelas') == $k->id ? 'selected' : '' }}>
+                            {{ $k->nama }} ({{ $k->mahasiswa_count }})
+                        </option>
+                    @endforeach
+                </select>
+
+                <select name="status" class="form-select" onchange="this.form.submit()" style="min-width: 155px; min-height: 38px; font-size: 0.85rem;">
+                    <option value="">Semua status</option>
+                    <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Menunggu Validasi ({{ $pendingCount }})</option>
+                    <option value="aktif" {{ request('status') === 'aktif' ? 'selected' : '' }}>Aktif</option>
+                    <option value="unverified" {{ request('status') === 'unverified' ? 'selected' : '' }}>Belum Verifikasi Email</option>
+                </select>
+
+                <button type="submit" class="btn btn-outline btn-sm" style="min-height: 38px;">
+                    <i class="ri-filter-3-line"></i> Terapkan
+                </button>
+                @if(request('q') || request('kelas') || request('status'))
+                    <a href="{{ route('admin.mahasiswa.index', array_filter(['jenis' => request('jenis'), 'program' => request('program')])) }}" class="btn btn-ghost btn-sm" style="min-height: 38px;" title="Reset Filter">
+                        <i class="ri-refresh-line"></i>
+                    </a>
+                @endif
+            </form>
+
+            <button type="button" class="btn btn-primary btn-sm" style="min-height: 38px; padding: 0 1rem;" onclick="document.getElementById('modalTambahMhs').showModal()">
+                <i class="ri-user-add-line"></i> Tambah Pengguna
+            </button>
+        </div>
+
+        <!-- Baris Info & Aksi Massal -->
+        <div style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 0.65rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem;">
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                <span style="font-size: 0.85rem; color: #64748b;">
+                    Menampilkan <strong style="color: #0f172a;">{{ $mahasiswa->total() }}</strong> pengguna
+                </span>
+                @if($mahasiswa->total() > 0)
+                    <button type="button" id="btnHapusMhsTerpilih" class="btn btn-danger btn-sm" style="display: none;" onclick="confirmBulkDeleteMhs()">
+                        <i class="ri-delete-bin-line"></i> Hapus (<span id="mhsSelectedCount">0</span>) Terpilih
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" style="color: #ef4444;" onclick="confirmDeleteAllMhs()">
+                        <i class="ri-delete-bin-7-line"></i> Hapus Semua{{ request('kelas') || request('status') || request('jenis') || request('program') || request('q') ? ' (Sesuai Filter)' : '' }}
+                    </button>
+                @endif
+            </div>
+
+            <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn btn-outline btn-sm" style="color: #0369a1; border-color: #bae6fd; background: #f0f9ff;" onclick="document.getElementById('modalLoginSebagai').showModal()" title="Pilih pengguna dan masuk sebagai pengguna tersebut">
+                    <i class="ri-user-shared-line"></i> Login Sebagai
+                </button>
+                <button type="button" class="btn btn-sm" style="background: #f59e0b; color: #1e293b; font-weight: 700; border: 0;" onclick="document.getElementById('modalResetMassal').showModal()" title="Reset password sementara per kelas dan unduh Excel satu kali">
+                    <i class="ri-key-2-line"></i> Reset Password Otomatis
+                </button>
+                <a href="{{ route('admin.mahasiswa.export', ['kelas' => request('kelas'), 'status' => request('status'), 'jenis' => request('jenis'), 'program' => request('program'), 'q' => request('q')]) }}" class="btn btn-outline btn-sm" title="Export Excel">
+                    <i class="ri-download-2-line"></i> Ekspor
+                </a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalImportMhs').showModal()" title="Import Mahasiswa dari File Excel">
+                    <i class="ri-upload-2-line" style="color: #10b981;"></i> Impor
+                </button>
+            </div>
         </div>
 
         @if(session('reset_result'))
@@ -128,24 +155,6 @@
             </div>
         @endif
 
-        @if($mahasiswa->total() > 0)
-            <div style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 0.6rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-                <div style="display: flex; align-items: center; gap: 0.75rem;">
-                    <span style="font-size: 0.85rem; color: #64748b;">
-                        Total: <strong>{{ $mahasiswa->total() }}</strong> Pengguna Terdaftar
-                    </span>
-                    <button type="button" id="btnHapusMhsTerpilih" class="btn btn-danger btn-sm" style="display: none;" onclick="confirmBulkDeleteMhs()">
-                        <i class="ri-delete-bin-line"></i> Hapus (<span id="mhsSelectedCount">0</span>) Pengguna Terpilih
-                    </button>
-                </div>
-                <div>
-                    <button type="button" class="btn btn-outline btn-sm" style="color: #ef4444; border-color: #fca5a5;" onclick="confirmDeleteAllMhs()">
-                        <i class="ri-delete-bin-7-line"></i> Hapus Semua Pengguna{{ request('kelas') || request('status') || request('jenis') || request('program') || request('q') ? ' (Sesuai Filter)' : '' }}
-                    </button>
-                </div>
-            </div>
-        @endif
-
         <form id="formBulkDeleteMhs" action="{{ route('admin.mahasiswa.bulk-destroy') }}" method="POST">
             @csrf
             @method('DELETE')
@@ -157,123 +166,155 @@
             <input type="hidden" name="q" value="{{ request('q') }}">
         </form>
 
-            <!-- Table of Users -->
-            <div class="table-wrap">
-                <table class="table">
-                    <thead>
+        <!-- Table of Users (gaya Hilal Smart: Avatar Inisial, Akun Login, Peran, Kelas, Kontak, Status, Aksi) -->
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th style="width: 38px; text-align: center;">
+                            <input type="checkbox" id="checkAllMhs" onclick="toggleSelectAllMhs(this)" title="Pilih Semua di Halaman Ini">
+                        </th>
+                        <th>PENGGUNA</th>
+                        <th style="width: 235px;">AKUN LOGIN (USER &amp; PASS)</th>
+                        <th style="width: 175px;">PERAN &amp; PROGRAM</th>
+                        <th style="width: 130px;">KELAS</th>
+                        <th style="width: 205px;">KONTAK</th>
+                        <th style="width: 155px;">STATUS</th>
+                        <th style="width: 215px; text-align: right;">AKSI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($mahasiswa as $m)
+                        @php
+                            $words = preg_split('/\s+/', trim($m->name)) ?: ['P'];
+                            $initials = strtoupper(mb_substr($words[0] ?? 'P', 0, 1) . mb_substr($words[1] ?? '', 0, 1));
+                            $avatarBg = $m->isPesertaUmum() ? '#0284c7' : '#2f6f4f';
+                        @endphp
                         <tr>
-                            <th style="width: 40px; text-align: center;">
-                                <input type="checkbox" id="checkAllMhs" onclick="toggleSelectAllMhs(this)" title="Pilih Semua di Halaman Ini">
-                            </th>
-                            <th style="width: 170px;">NIM / NIK</th>
-                            <th>NAMA &amp; KONTAK</th>
-                            <th style="width: 160px;">KELAS/SEMESTER</th>
-                            <th style="width: 185px;">STATUS AKUN</th>
-                            <th style="width: 195px; text-align: right;">AKSI</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($mahasiswa as $m)
-                            <tr>
-                                <td style="text-align: center;">
-                                    <input type="checkbox" name="ids[]" value="{{ $m->id }}" class="check-item-mhs" form="formBulkDeleteMhs" onchange="updateMhsSelection()">
-                                </td>
-                                <td>
-                                    <strong class="mono" style="color: #275e43; font-size: 0.9rem;">
-                                        {{ $m->username }}
-                                    </strong>
-                                    @if($m->nik && $m->nik !== $m->username)
-                                        <div class="text-xs text-muted mono">NIK: {{ $m->nik }}</div>
-                                    @endif
-                                </td>
-                                <td>
-                                    <div style="font-weight: 600; color: #1e293b;">{{ $m->name }}</div>
-                                    <div style="display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 2px;">
-                                        @if($m->isPesertaUmum())
-                                            <span class="badge badge-blue" style="font-size: 0.68rem;"><i class="ri-user-star-line"></i> Peserta Latihan</span>
-                                        @else
-                                            <span class="badge badge-green" style="font-size: 0.68rem;"><i class="ri-graduation-cap-line"></i> Mahasiswa</span>
-                                        @endif
-                                        @foreach($m->kategoriLatihan as $kl)
-                                            <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #334155;">{{ $kl->nama }}</span>
-                                        @endforeach
+                            <td style="text-align: center;">
+                                <input type="checkbox" name="ids[]" value="{{ $m->id }}" class="check-item-mhs" form="formBulkDeleteMhs" onchange="updateMhsSelection()">
+                            </td>
+                            <td>
+                                <div style="display: flex; align-items: center; gap: 0.7rem;">
+                                    <div style="width: 38px; height: 38px; border-radius: 50%; background: {{ $avatarBg }}; color: #fff; font-weight: 700; font-size: 0.78rem; display: grid; place-items: center; flex-shrink: 0;">
+                                        {{ $initials }}
                                     </div>
-                                    @if($m->email || $m->no_hp)
-                                        <div class="text-xs text-muted" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 2px;">
-                                            @if($m->no_hp)
-                                                <span><i class="ri-phone-line"></i> {{ $m->no_hp }}</span>
-                                            @endif
-                                            @if($m->email)
-                                                <span><i class="ri-mail-line"></i> {{ $m->email }}</span>
-                                            @endif
-                                        </div>
-                                    @endif
-                                </td>
-                                <td>
-                                    @if($m->kelas)
-                                        <span style="font-weight: 600; color: #334155;">{{ $m->kelas->nama }}</span>
-                                    @else
-                                        <span class="badge badge-amber">Belum Dialokasikan</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start;">
-                                        @if($m->is_active)
-                                            <span class="badge badge-green"><i class="ri-checkbox-circle-line"></i> Aktif</span>
-                                        @else
-                                            <span class="badge badge-amber"><i class="ri-time-line"></i> Menunggu Validasi</span>
-                                        @endif
-
-                                        @if($m->email)
-                                            @if($m->email_verified_at)
-                                                <span class="text-xs" style="color: #15803d;"><i class="ri-mail-check-line"></i> Email terkonfirmasi</span>
-                                            @else
-                                                <span class="text-xs" style="color: #b91c1c;"><i class="ri-mail-close-line"></i> Email belum dikonfirmasi</span>
-                                            @endif
+                                    <div style="min-width: 0;">
+                                        <div style="font-weight: 700; color: #0f172a; line-height: 1.25;">{{ $m->name }}</div>
+                                        <div class="text-xs text-muted mono">{{ $m->username }}</div>
+                                        @if($m->nik && $m->nik !== $m->username)
+                                            <div class="text-xs text-muted mono">NIK: {{ $m->nik }}</div>
                                         @endif
                                     </div>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="actions">
-                                        <button type="button"
-                                                class="btn btn-sm {{ $m->is_active ? 'btn-outline' : 'btn-primary' }}"
-                                                onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }}, @js($m->jenis_peserta ?? 'mahasiswa'), @js($m->kategoriLatihan->pluck('id')->all()))"
-                                                title="Validasi Aktivasi &amp; Alokasi Kelas">
-                                            <i class="ri-shield-check-line"></i> {{ $m->is_active ? 'Atur' : 'Validasi' }}
+                                </div>
+                            </td>
+                            <td>
+                                <div style="font-size: 0.81rem; line-height: 1.55;">
+                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                                        <span class="text-muted">User:</span>
+                                        <strong class="mono" style="color: #0f172a;">{{ $m->username }}</strong>
+                                        <button type="button" class="btn-icon" style="width: 22px; height: 22px; font-size: 0.78rem;" title="Salin Username" onclick="navigator.clipboard.writeText(@js($m->username))">
+                                            <i class="ri-file-copy-line"></i>
                                         </button>
+                                    </div>
+                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                                        <span class="text-muted">Pass:</span>
+                                        <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569;" title="Password tersimpan terenkripsi (bcrypt). Gunakan tombol Reset di samping untuk membuat password sementara baru.">
+                                            <i class="ri-lock-password-line"></i> Terenkripsi
+                                        </span>
                                         <button type="button"
-                                                class="btn-icon"
-                                                style="color: #b45309;"
                                                 onclick="bukaModalResetPassword('{{ route('admin.mahasiswa.reset-password', $m) }}', @js($m->name), @js($m->username))"
-                                                title="Reset Password Cepat {{ $m->name }}">
-                                            <i class="ri-key-2-line"></i>
+                                                style="background: none; border: 0; color: #0284c7; font-size: 0.75rem; font-weight: 700; cursor: pointer; padding: 0;"
+                                                title="Reset &amp; tampilkan password sementara baru satu kali">
+                                            Reset
                                         </button>
-                                        <button type="button"
-                                                class="btn-icon"
-                                                style="color: #0284c7;"
-                                                onclick="loginSebagai('{{ route('admin.mahasiswa.impersonate', $m) }}', @js($m->name), @js($m->username))"
-                                                title="Login Sebagai {{ $m->name }}">
-                                            <i class="ri-user-shared-line"></i>
-                                        </button>
-                                        <a href="{{ route('admin.log.index', ['q' => $m->username]) }}" class="btn-icon" title="Lihat Log Aktivitas {{ $m->name }}">
-                                            <i class="ri-history-line" style="color: #475569;"></i>
-                                        </a>
-                                        <a href="{{ route('admin.mahasiswa.edit', $m) }}" class="btn-icon" title="Edit Mahasiswa">
-                                            <i class="ri-edit-line" style="color: #ea580c;"></i>
-                                        </a>
-                                        <form action="{{ route('admin.mahasiswa.destroy', $m) }}" method="POST" onsubmit="return confirm('Hapus mahasiswa {{ $m->name }} ({{ $m->username }})?')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn-icon danger" title="Hapus Mahasiswa">
-                                                <i class="ri-delete-bin-line"></i>
-                                            </button>
-                                        </form>
                                     </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="empty">
+                                </div>
+                            </td>
+                            <td>
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.25rem;">
+                                    @if($m->isPesertaUmum())
+                                        <span class="badge badge-blue" style="font-size: 0.69rem;"><i class="ri-user-star-line"></i> Peserta Latihan</span>
+                                    @else
+                                        <span class="badge badge-green" style="font-size: 0.69rem;"><i class="ri-graduation-cap-line"></i> Mahasiswa</span>
+                                    @endif
+                                    @foreach($m->kategoriLatihan as $kl)
+                                        <span class="badge" style="font-size: 0.68rem; background: #fef3c7; color: #92400e;">{{ $kl->nama }}</span>
+                                    @endforeach
+                                </div>
+                            </td>
+                            <td>
+                                @if($m->kelas)
+                                    <span style="font-weight: 600; color: #334155;">{{ $m->kelas->nama }}</span>
+                                @else
+                                    <span class="badge badge-amber">Belum Ada</span>
+                                @endif
+                            </td>
+                            <td>
+                                <div style="font-size: 0.8rem; color: #334155; line-height: 1.5;">
+                                    <div>{{ $m->no_hp ?: '-' }}</div>
+                                    <div class="text-xs text-muted" style="word-break: break-all;">{{ $m->email ?: '-' }}</div>
+                                </div>
+                            </td>
+                            <td>
+                                <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start;">
+                                    @if($m->is_active)
+                                        <span class="badge badge-green"><span class="dot"></span> Aktif</span>
+                                    @else
+                                        <span class="badge badge-amber"><i class="ri-time-line"></i> Menunggu</span>
+                                    @endif
+
+                                    @if($m->email)
+                                        @if($m->email_verified_at)
+                                            <span class="text-xs" style="color: #15803d;"><i class="ri-mail-check-line"></i> Email OK</span>
+                                        @else
+                                            <span class="text-xs" style="color: #b91c1c;"><i class="ri-mail-close-line"></i> Belum Verifikasi</span>
+                                        @endif
+                                    @endif
+                                </div>
+                            </td>
+                            <td style="text-align: right;">
+                                <div class="actions">
+                                    <button type="button"
+                                            class="btn-icon"
+                                            style="color: {{ $m->is_active ? '#475569' : '#d97706' }};"
+                                            onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }}, @js($m->jenis_peserta ?? 'mahasiswa'), @js($m->kategoriLatihan->pluck('id')->all()))"
+                                            title="Validasi Aktivasi &amp; Alokasi Kelas">
+                                        <i class="ri-shield-check-line"></i>
+                                    </button>
+                                    <button type="button"
+                                            class="btn-icon"
+                                            style="color: #0284c7;"
+                                            onclick="loginSebagai('{{ route('admin.mahasiswa.impersonate', $m) }}', @js($m->name), @js($m->username))"
+                                            title="Login Sebagai {{ $m->name }}">
+                                        <i class="ri-user-shared-line"></i>
+                                    </button>
+                                    <a href="{{ route('admin.mahasiswa.edit', $m) }}" class="btn-icon" title="Edit Pengguna">
+                                        <i class="ri-edit-line" style="color: #ea580c;"></i>
+                                    </a>
+                                    <button type="button"
+                                            class="btn-icon"
+                                            style="color: #b45309;"
+                                            onclick="bukaModalResetPassword('{{ route('admin.mahasiswa.reset-password', $m) }}', @js($m->name), @js($m->username))"
+                                            title="Reset Password Cepat {{ $m->name }}">
+                                        <i class="ri-key-2-line"></i>
+                                    </button>
+                                    <a href="{{ route('admin.log.index', ['q' => $m->username]) }}" class="btn-icon" title="Lihat Log Aktivitas {{ $m->name }}">
+                                        <i class="ri-history-line" style="color: #475569;"></i>
+                                    </a>
+                                    <form action="{{ route('admin.mahasiswa.destroy', $m) }}" method="POST" onsubmit="return confirm('Hapus pengguna {{ $m->name }} ({{ $m->username }})?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn-icon danger" title="Hapus Pengguna">
+                                            <i class="ri-delete-bin-line"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                                <td colspan="8" class="empty">
                                     <i class="ri-team-line" style="font-size: 2.5rem; color: #cbd5e1; display: block; margin-bottom: 0.5rem;"></i>
                                     Tidak ada data pengguna ditemukan. Silakan tambahkan manual atau import Excel.
                                 </td>
