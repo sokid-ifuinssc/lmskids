@@ -254,7 +254,8 @@ class PortalKategoriLatihanTest extends TestCase
                 ->assertOk()
                 ->assertSee('UMINAH Binti RAJI')
                 ->assertSee('Al-Fatihah')
-                ->assertSee('Nahdlatul Ulama')
+                ->assertDontSee('Nahdlatul Ulama')
+                ->assertDontSee('(NU)')
                 ->assertSee('أُمِيْنَة بِنْتِ رَاجِي', false);
         }
     }

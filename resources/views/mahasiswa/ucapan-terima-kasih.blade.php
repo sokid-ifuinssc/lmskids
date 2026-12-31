@@ -212,11 +212,11 @@
             </div>
         </div>
 
-        <!-- Permohonan Doa & Kirim Al-Fatihah (NU) -->
+        <!-- Permohonan Doa & Kirim Al-Fatihah -->
         <div class="card card-accent-green" style="margin-bottom: 1.5rem;">
             <div class="card-header">
                 <h2><i class="ri-book-open-line"></i> Permohonan Keikhlasan Kirim Al-Fatihah</h2>
-                <p class="sub">Tawassul &amp; hadiah Al-Fatihah menurut tradisi Nahdlatul Ulama (NU)</p>
+                <p class="sub">Untaian doa dan hadiah Al-Fatihah untuk almarhumah</p>
             </div>
             <div class="card-body syukur-prose">
                 <p>
@@ -238,7 +238,7 @@
                 </div>
 
                 <p style="font-size: 0.9rem; color: #475569; margin-bottom: 1rem;">
-                    Berikut untaian <em>tawassul</em> dan hadiah Al-Fatihah singkat ala tradisi Nahdlatul Ulama (NU)
+                    Berikut untaian <em>tawassul</em> dan hadiah Al-Fatihah singkat
                     yang dapat dibaca bersama dengan penuh keikhlasan:
                 </p>
 
