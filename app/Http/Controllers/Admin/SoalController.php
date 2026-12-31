@@ -38,10 +38,18 @@ class SoalController extends Controller
 
     public function create(Request $request)
     {
+        $mkId = $request->mk;
+        if (! $mkId && $request->filled('kategori')) {
+            $kat = JenisTes::dari($request->kategori, null);
+            if ($kat) {
+                $mkId = MataKuliah::kategori($kat)->orderBy('id')->value('id');
+            }
+        }
+
         return view('admin.soal.form', [
             'soal' => new Soal([
-                'tipe' => $request->get('tipe', 'pg'), 'mata_kuliah_id' => $request->mk, 'subtes' => $request->subtes,
-                'bobot' => JenisTes::isSkdCpns(MataKuliah::find($request->mk)?->kategori) ? 5 : 1,
+                'tipe' => $request->get('tipe', 'pg'), 'mata_kuliah_id' => $mkId, 'subtes' => $request->subtes,
+                'bobot' => JenisTes::isSkdCpns(MataKuliah::find($mkId)?->kategori) ? 5 : 1,
             ]),
             'mkList' => MataKuliah::orderBy('nama')->get(),
             'ujianId' => $request->ujian,
@@ -212,31 +220,74 @@ class SoalController extends Controller
         'nilai_a', 'nilai_b', 'nilai_c', 'nilai_d', 'nilai_e', 'pembahasan',
     ];
 
-    public function template(string $tipe, ExcelService $excel)
+    public function template(string $tipe, Request $request, ExcelService $excel)
     {
-        if ($tipe === 'cpns') {
-            return $excel->download('template_soal_cpns.xlsx', self::KOLOM_PAKET, [
-                ['TWK', 'Dasar negara Indonesia adalah ...', 'Pancasila', 'Demokrasi', 'Reformasi', 'Federalisme', 'Monarki', 'A', 5, '', '', '', '', '', 'Pancasila adalah dasar negara.'],
-                ['TIU', '2, 4, 8, 16, ...', '20', '24', '30', '32', '36', 'D', 5, '', '', '', '', '', 'Setiap suku dikali 2.'],
-                ['TKP', 'Rekan kerja kesulitan menyelesaikan tugas. Sikap saya ...', 'Membiarkan', 'Melaporkan ke atasan', 'Menunggu diminta', 'Menanyakan kesulitannya', 'Membantu setelah tugas saya selesai', '', '', 1, 2, 3, 4, 5, ''],
-            ], 'Soal CPNS', ['TWK/TIU: isi kunci. TKP: kosongkan kunci, isi nilai_a sampai nilai_e dengan angka 1-5 (masing-masing sekali).']);
-        }
-        if ($tipe === 'kepemiluan') {
-            return $excel->download('template_soal_kepemiluan.xlsx', self::KOLOM_PAKET, [
-                ['Pancasila dan UUD 1945', 'Dasar negara Indonesia adalah ...', 'Pancasila', 'Demokrasi', 'Reformasi', 'Federalisme', '', 'A', 1, '', '', '', '', '', 'Tulis pembahasan dan dasar hukumnya di sini.'],
-            ], 'Soal Kepemiluan', ['Kolom subtes diisi nama topik yang sama persis dengan di menu Paket Tes. Kolom e boleh kosong.']);
-        }
         if ($tipe === 'essay') {
             return $excel->download('template_soal_essay.xlsx', ['pertanyaan', 'kata_kunci', 'bobot'], [
                 ['Jelaskan pengertian basis data!', 'kumpulan data, terorganisir, terstruktur, tabel', 5],
                 ['Sebutkan fungsi DBMS!', 'mengelola, menyimpan, keamanan, akses data', 5],
             ], 'Soal Essay', ['Kata kunci dipisahkan dengan koma. Nilai essay = bobot x persentase kata kunci yang ditemukan pada jawaban.']);
         }
+        if ($tipe === 'pg') {
+            return $excel->download('template_soal_pg.xlsx', ['pertanyaan', 'a', 'b', 'c', 'd', 'kunci', 'bobot'], [
+                ['Ibukota Indonesia adalah ...', 'Bandung', 'Jakarta', 'Surabaya', 'Medan', 'B', 1],
+                ['2 + 2 = ...', '3', '4', '5', '6', 'B', 1],
+            ], 'Soal PG', ['Kolom kunci diisi huruf A/B/C/D. Bobot default 1.']);
+        }
 
-        return $excel->download('template_soal_pg.xlsx', ['pertanyaan', 'a', 'b', 'c', 'd', 'kunci', 'bobot'], [
-            ['Ibukota Indonesia adalah ...', 'Bandung', 'Jakarta', 'Surabaya', 'Medan', 'B', 1],
-            ['2 + 2 = ...', '3', '4', '5', '6', 'B', 1],
-        ], 'Soal PG', ['Kolom kunci diisi huruf A/B/C/D. Bobot default 1.']);
+        // Paket tes: CPNS, Kepemiluan, atau kategori latihan dinamis lainnya
+        $paket = $request->filled('mk') ? MataKuliah::find($request->mk) : null;
+        if ($paket && ! $paket->isPaket()) {
+            $paket = null;
+        }
+        $slug = $paket?->kategori ?? $tipe;
+        $paketContoh = $paket ?? MataKuliah::where('kategori', $slug)->orderBy('id')->first();
+        $subtesList = $paketContoh?->daftarSubtes() ?? [];
+        $labelKat = JenisTes::label($slug);
+        $isSkd = JenisTes::isSkdCpns($slug);
+        $fileSuffix = $paket ? '_' . strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '_', $paket->kode)) : '_' . strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '_', $slug));
+
+        if ($slug === 'cpns' && empty($subtesList)) {
+            $rows = [
+                ['TWK', 'Dasar negara Indonesia adalah ...', 'Pancasila', 'Demokrasi', 'Reformasi', 'Federalisme', 'Monarki', 'A', 5, '', '', '', '', '', 'Pancasila adalah dasar negara.'],
+                ['TIU', '2, 4, 8, 16, ...', '20', '24', '30', '32', '36', 'D', 5, '', '', '', '', '', 'Setiap suku dikali 2.'],
+                ['TKP', 'Rekan kerja kesulitan menyelesaikan tugas. Sikap saya ...', 'Membiarkan', 'Melaporkan ke atasan', 'Menunggu diminta', 'Menanyakan kesulitannya', 'Membantu setelah tugas saya selesai', '', '', 1, 2, 3, 4, 5, ''],
+            ];
+            $catatan = ['TWK/TIU: isi kunci. TKP: kosongkan kunci, isi nilai_a sampai nilai_e dengan angka 1-5 (masing-masing sekali).'];
+        } elseif ($isSkd) {
+            $s1 = $subtesList[0] ?? 'TWK';
+            $s2 = $subtesList[1] ?? ($subtesList[0] ?? 'TIU');
+            $s3 = $subtesList[2] ?? ($subtesList[0] ?? 'TKP');
+            $rows = [
+                [$s1, 'Contoh pertanyaan ' . $s1 . ' ...', 'Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E', 'A', 5, '', '', '', '', '', 'Tulis pembahasan di sini.'],
+                [$s2, 'Contoh pertanyaan ' . $s2 . ' ...', 'Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E', 'B', 5, '', '', '', '', '', 'Tulis pembahasan di sini.'],
+                [$s3, 'Contoh pertanyaan berbobot (1-5) untuk ' . $s3 . ' ...', 'Pilihan 1', 'Pilihan 2', 'Pilihan 3', 'Pilihan 4', 'Pilihan 5', '', '', 1, 2, 3, 4, 5, ''],
+            ];
+            $catatan = ["Kategori {$labelKat}: isi kolom subtes persis sesuai aturan di menu Paket Tes. Untuk soal berbobot, kosongkan kunci dan isi nilai_a..nilai_e dengan 1-5 unik."];
+        } else {
+            $namaTopik = $subtesList ?: ($slug === 'kepemiluan' ? ['Pancasila dan UUD 1945'] : ['Topik 1']);
+            $rows = [];
+            foreach (array_slice($namaTopik, 0, 5) as $idx => $topik) {
+                $rows[] = [
+                    $topik,
+                    "Contoh pertanyaan untuk {$topik} (" . ($idx + 1) . ') ...',
+                    'Opsi A',
+                    'Opsi B',
+                    'Opsi C',
+                    'Opsi D',
+                    '',
+                    'A',
+                    1,
+                    '', '', '', '', '',
+                    'Tulis pembahasan dan dasar hukum/materi di sini.',
+                ];
+            }
+            $catatan = ['Kolom subtes diisi nama topik yang sama persis dengan di menu Paket Tes. Kolom e dan pembahasan boleh kosong.'];
+        }
+
+        $sheetTitle = mb_substr('Soal ' . $labelKat, 0, 31);
+
+        return $excel->download("template_soal{$fileSuffix}.xlsx", self::KOLOM_PAKET, $rows, $sheetTitle, $catatan);
     }
 
     public function export(Request $request, ExcelService $excel)
@@ -244,7 +295,8 @@ class SoalController extends Controller
         $tipe = $request->get('tipe', 'pg') === 'essay' ? 'essay' : 'pg';
         $mk = $request->mk ? MataKuliah::find($request->mk) : null;
         $kategori = $mk?->kategori ?? JenisTes::dari($request->kategori);
-        $soal = Soal::where('tipe', $tipe)
+        $soal = Soal::query()
+            ->when($kategori === JenisTes::KULIAH, fn ($q) => $q->where('tipe', $tipe))
             ->whereHas('mataKuliah', fn ($q) => $q->where('kategori', $kategori))
             ->when($request->mk, fn ($q, $v) => $q->where('mata_kuliah_id', $v))
             ->when($request->subtes, fn ($q, $v) => $q->where('subtes', $v))

@@ -60,11 +60,13 @@
                         @endforeach
                     </select>
 
-                    <select name="tipe" class="form-select" onchange="this.form.submit()">
-                        <option value="">-- Semua Tipe --</option>
-                        <option value="pg" {{ request('tipe') === 'pg' ? 'selected' : '' }}>Pilihan Ganda (PG)</option>
-                        <option value="essay" {{ request('tipe') === 'essay' ? 'selected' : '' }}>Essay</option>
-                    </select>
+                    @if(!$isPaket)
+                        <select name="tipe" class="form-select" onchange="this.form.submit()">
+                            <option value="">-- Semua Tipe --</option>
+                            <option value="pg" {{ request('tipe') === 'pg' ? 'selected' : '' }}>Pilihan Ganda (PG)</option>
+                            <option value="essay" {{ request('tipe') === 'essay' ? 'selected' : '' }}>Essay</option>
+                        </select>
+                    @endif
 
                     <div class="search">
                         <i class="ri-search-line"></i>
@@ -77,6 +79,9 @@
 
                 <!-- Action Buttons -->
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <a href="{{ route('admin.soal.template', array_filter(['tipe' => $isPaket ? $kategori : (request('tipe') === 'essay' ? 'essay' : 'pg'), 'mk' => $isPaket ? request('mk') : null])) }}" class="btn btn-outline btn-sm" title="Download Template Excel">
+                        <i class="ri-file-download-line" style="color: #0284c7;"></i> Template Excel
+                    </a>
                     <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalImportSoal').showModal()">
                         <i class="ri-file-excel-2-line" style="color: #10b981;"></i> Import Excel
                     </button>
@@ -85,7 +90,7 @@
                             <i class="ri-download-2-line"></i> Export Excel
                         </a>
                     </div>
-                    <a href="{{ route('admin.soal.create', ['mk' => request('mk')]) }}" class="btn btn-primary btn-sm">
+                    <a href="{{ route('admin.soal.create', array_filter(['mk' => request('mk'), 'kategori' => $kategori])) }}" class="btn btn-primary btn-sm">
                         <i class="ri-add-line"></i> Tambah Soal Baru
                     </a>
                 </div>
@@ -241,7 +246,7 @@
                 <div class="grid grid-2" style="gap: 1rem; margin-bottom: 1.25rem;">
                     <div class="form-group mb-0">
                         <label class="form-label">{{ $isPaket ? 'Pilih Paket Tujuan' : 'Pilih Mata Kuliah Tujuan' }} <span class="req">*</span></label>
-                        <select name="mata_kuliah_id" class="form-select" required>
+                        <select name="mata_kuliah_id" id="importMkSelect" class="form-select" onchange="updateTemplateLink()" required>
                             <option value="">-- Pilih --</option>
                             @foreach($mkList as $mk)
                                 <option value="{{ $mk->id }}" {{ request('mk') == $mk->id ? 'selected' : '' }}>
@@ -255,7 +260,7 @@
                         <label class="form-label">Tipe Soal yang Di-import <span class="req">*</span></label>
                         <select name="tipe" id="importTipe" class="form-select" onchange="updateImportFormat(this.value)" required>
                             @if($isPaket)
-                                <option value="paket">Pilihan Ganda {{ $kategori === 'cpns' ? 'TWK/TIU/TKP' : 'per Topik' }}</option>
+                                <option value="paket">Pilihan Ganda {{ \App\Support\JenisTes::isSkdCpns($kategori) ? 'Berbobot / Ambang Batas' : 'per Topik' }}</option>
                             @else
                                 <option value="pg">Pilihan Ganda (PG)</option>
                                 <option value="essay">Essay (Kata Kunci)</option>
@@ -304,7 +309,7 @@
 
                 <!-- Download Template Button -->
                 <div style="margin-top: 1.25rem; display: flex; gap: 0.75rem; justify-content: center;">
-                    <a id="btnDownloadTemplate" href="{{ route('admin.soal.template', $isPaket ? $kategori : 'pg') }}" class="btn btn-outline btn-sm">
+                    <a id="btnDownloadTemplate" href="{{ route('admin.soal.template', array_filter(['tipe' => $isPaket ? $kategori : 'pg', 'mk' => $isPaket ? request('mk') : null])) }}" class="btn btn-outline btn-sm">
                         <i class="ri-download-cloud-2-line"></i> Download Template Excel
                     </a>
                 </div>
@@ -353,20 +358,33 @@
             }
         }
 
+        function updateTemplateLink() {
+            const btnTpl = document.getElementById('btnDownloadTemplate');
+            if (!btnTpl) return;
+            @if($isPaket)
+                const base = "{{ route('admin.soal.template', $kategori) }}";
+                const mk = document.getElementById('importMkSelect')?.value || '';
+                btnTpl.href = mk ? `${base}?mk=${encodeURIComponent(mk)}` : base;
+            @else
+                const tipe = document.getElementById('importTipe')?.value || 'pg';
+                btnTpl.href = tipe === 'essay'
+                    ? "{{ route('admin.soal.template', 'essay') }}"
+                    : "{{ route('admin.soal.template', 'pg') }}";
+            @endif
+        }
+
         function updateImportFormat(val) {
             const pgPills = document.getElementById('formatPillsPG');
             const essayPills = document.getElementById('formatPillsEssay');
-            const btnTpl = document.getElementById('btnDownloadTemplate');
 
             if (val === 'essay') {
-                pgPills.style.display = 'none';
-                essayPills.style.display = 'flex';
-                btnTpl.href = "{{ route('admin.soal.template', 'essay') }}";
-            } else {
-                pgPills.style.display = 'flex';
-                essayPills.style.display = 'none';
-                btnTpl.href = "{{ route('admin.soal.template', 'pg') }}";
+                if (pgPills) pgPills.style.display = 'none';
+                if (essayPills) essayPills.style.display = 'flex';
+            } else if (val === 'pg') {
+                if (pgPills) pgPills.style.display = 'flex';
+                if (essayPills) essayPills.style.display = 'none';
             }
+            updateTemplateLink();
         }
 
         function displayFilename(input, targetId) {
@@ -374,5 +392,12 @@
                 document.getElementById(targetId).textContent = '📄 ' + input.files[0].name;
             }
         }
+
+        @if(request()->boolean('import'))
+            document.addEventListener('DOMContentLoaded', () => {
+                updateTemplateLink();
+                document.getElementById('modalImportSoal')?.showModal();
+            });
+        @endif
     </script>
 @endsection

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mahasiswa;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Jawaban;
 use App\Models\Ujian;
 use App\Models\UjianPeserta;
@@ -95,6 +96,7 @@ class UjianController extends Controller
                 }
 
                 $attempt->update($updateData);
+                ActivityLog::catat(request(), 'Lanjut Ujian (' . $ujian->kode . ')', auth()->user());
 
                 return redirect()->route('mhs.ujian.kerjakan', $ujian);
             }
@@ -126,6 +128,7 @@ class UjianController extends Controller
             'status' => 'berlangsung',
             'urutan_soal' => $soalIds,
         ]);
+        ActivityLog::catat(request(), 'Mulai Ujian (' . $ujian->kode . ')', auth()->user());
 
         return redirect()->route('mhs.ujian.kerjakan', $ujian);
     }
@@ -226,6 +229,7 @@ class UjianController extends Controller
                 }
             }
             $this->penilaian->selesaikan($attempt, $request->input('alasan') === 'waktu' ? 'Waktu habis' : null);
+            ActivityLog::catat($request, 'Selesai Ujian (' . $ujian->kode . ')', auth()->user());
         }
 
         if ($request->expectsJson()) {

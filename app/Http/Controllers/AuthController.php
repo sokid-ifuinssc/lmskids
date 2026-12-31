@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Mail\KonfirmasiAktivasiAkun;
+use App\Mail\ResetPasswordMail;
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Support\JenisTes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -59,12 +62,15 @@ class AuthController extends Controller
             }
 
             $request->session()->regenerate();
+            ActivityLog::catat($request, 'Login', $user);
             if ($user->isMahasiswaKampus() && $user->passwordMudahDitebak($credentials['password'])) {
                 session()->flash('warning', 'Kata sandi Anda mudah ditebak (nomor HP/NIM/bawaan). Segera ganti melalui menu Profil Saya.');
             }
 
             return redirect()->intended(route('home'));
         }
+
+        ActivityLog::catat($request, 'Gagal Login', null, (string) $request->input('username'));
 
         return back()->withInput($request->only('username'))
             ->with('error', 'NIM/NIK/Email atau password salah.');
@@ -125,6 +131,7 @@ class AuthController extends Controller
 
         $user->kategoriLatihan()->sync($data['kategori_ids']);
         $user->load('kategoriLatihan');
+        ActivityLog::catat($request, 'Registrasi Peserta Latihan', $user);
 
         $mailSent = true;
         try {
@@ -150,7 +157,7 @@ class AuthController extends Controller
             ->with('unverified_email', $user->email);
     }
 
-    public function verifyEmail(string $token)
+    public function verifyEmail(Request $request, string $token)
     {
         $user = User::where('activation_token', $token)->first();
         if (! $user) {
@@ -161,6 +168,7 @@ class AuthController extends Controller
         $user->email_verified_at = now();
         $user->activation_token = null;
         $user->save();
+        ActivityLog::catat($request, 'Verifikasi Email', $user);
 
         if ($user->is_active) {
             return redirect()->route('login')
@@ -200,6 +208,90 @@ class AuthController extends Controller
         return back()->with('success', 'Jika email terdaftar dan belum terverifikasi, link konfirmasi aktivasi telah dikirim ulang.');
     }
 
+    public function showForgotPassword()
+    {
+        return view('auth.forgot-password');
+    }
+
+    public function sendResetLink(Request $request)
+    {
+        $data = $request->validate([
+            'email' => 'required|email:rfc',
+        ], [], ['email' => 'Email']);
+
+        $email = strtolower(trim($data['email']));
+        $user = User::where('email', $email)->first();
+
+        if ($user) {
+            $token = Str::random(64);
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $email],
+                ['token' => hash('sha256', $token), 'created_at' => now()]
+            );
+
+            $resetUrl = route('password.reset', ['token' => $token, 'email' => $email]);
+            try {
+                Mail::to($user->email)->send(new ResetPasswordMail($user, $resetUrl));
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengirim email reset password', [
+                    'user_id' => $user->id,
+                    'email' => $user->email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return back()->with('success', 'Jika email terdaftar di sistem, tautan reset kata sandi telah dikirim. Silakan cek kotak masuk atau folder spam.');
+    }
+
+    public function showResetPassword(Request $request, string $token)
+    {
+        return view('auth.reset-password', [
+            'token' => $token,
+            'email' => (string) $request->query('email', ''),
+        ]);
+    }
+
+    public function resetPassword(Request $request)
+    {
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
+
+        $data = $request->validate([
+            'token' => 'required|string',
+            'email' => 'required|email:rfc',
+            'password' => 'required|confirmed|string|min:6|max:100',
+        ], [], [
+            'email' => 'Email',
+            'password' => 'Kata sandi baru',
+        ]);
+
+        $row = DB::table('password_reset_tokens')->where('email', $data['email'])->first();
+        $expired = ! $row || ! $row->created_at || \Illuminate\Support\Carbon::parse($row->created_at)->lt(now()->subMinutes(60));
+        $valid = $row && ! $expired && hash_equals($row->token, hash('sha256', $data['token']));
+
+        if (! $valid) {
+            return back()->withInput($request->only('email'))
+                ->with('error', 'Tautan reset kata sandi tidak valid atau sudah kedaluwarsa. Silakan minta ulang.');
+        }
+
+        $user = User::where('email', $data['email'])->first();
+        if (! $user) {
+            return back()->withInput($request->only('email'))
+                ->with('error', 'Akun dengan email tersebut tidak ditemukan.');
+        }
+
+        $user->password = $data['password'];
+        $user->save();
+
+        DB::table('password_reset_tokens')->where('email', $data['email'])->delete();
+        ActivityLog::catat($request, 'Reset Password via Email', $user);
+
+        return redirect()->route('login')
+            ->with('success', 'Kata sandi berhasil diperbarui. Silakan login menggunakan kata sandi baru Anda.');
+    }
+
     public function leaveImpersonate(Request $request)
     {
         $adminId = $request->session()->pull('impersonator_id');
@@ -208,6 +300,7 @@ class AuthController extends Controller
 
         Auth::login($admin);
         $request->session()->regenerate();
+        ActivityLog::catat($request, 'Kembali ke Admin', $admin);
 
         return redirect()->route('admin.mahasiswa.index')
             ->with('success', "Kembali masuk sebagai Admin ({$admin->name}).");
@@ -215,6 +308,9 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
+        if ($request->user()) {
+            ActivityLog::catat($request, 'Logout', $request->user());
+        }
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

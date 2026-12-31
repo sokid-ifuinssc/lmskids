@@ -44,7 +44,7 @@
                             @foreach($mkList->groupBy('kategori') as $kat => $daftar)
                                 <optgroup label="{{ \App\Support\JenisTes::label($kat) }}">
                                     @foreach($daftar as $mk)
-                                        <option value="{{ $mk->id }}" data-kategori="{{ $kat }}" data-subtes="{{ json_encode($mk->daftarSubtes()) }}" {{ old('mata_kuliah_id', $soal->mata_kuliah_id) == $mk->id ? 'selected' : '' }}>
+                                        <option value="{{ $mk->id }}" data-kategori="{{ $kat }}" data-skd="{{ \App\Support\JenisTes::isSkdCpns($kat) ? '1' : '0' }}" data-subtes="{{ json_encode($mk->daftarSubtes()) }}" {{ old('mata_kuliah_id', $soal->mata_kuliah_id) == $mk->id ? 'selected' : '' }}>
                                             {{ $mk->kode }} - {{ $mk->nama }}
                                         </option>
                                     @endforeach
@@ -87,7 +87,7 @@
                         <label class="form-label">Cara Penilaian</label>
                         <label class="check" style="padding-top: 0.5rem;">
                             <input type="checkbox" name="per_opsi" id="per_opsi" value="1" {{ old('per_opsi', $soal->isBerbobot()) ? 'checked' : '' }} onchange="aturTampilan()">
-                            <span>Nilai berbeda untuk tiap opsi (soal TKP)</span>
+                            <span>Nilai berbeda untuk tiap opsi (mis. soal TKP)</span>
                         </label>
                     </div>
                 </div>
@@ -294,8 +294,8 @@
         document.getElementById('kotakBobot').style.display = berbobot ? 'none' : '';
     }
     document.getElementById('mata_kuliah_id').addEventListener('change', () => {
-        const cpns = document.getElementById('mata_kuliah_id').selectedOptions[0]?.dataset.kategori === 'cpns';
-        if (cpns) document.getElementById('bobot').value = 5;
+        const skd = document.getElementById('mata_kuliah_id').selectedOptions[0]?.dataset.skd === '1';
+        if (skd) document.getElementById('bobot').value = 5;
         aturTampilan(true);
     });
     document.getElementById('subtes').addEventListener('change', function () {

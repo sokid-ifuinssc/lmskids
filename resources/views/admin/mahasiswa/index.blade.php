@@ -20,6 +20,12 @@
             <!-- Filters & Actions Matching Reference Screenshot -->
             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                 <form action="{{ route('admin.mahasiswa.index') }}" method="GET" class="filters">
+                    @if(request('jenis'))
+                        <input type="hidden" name="jenis" value="{{ request('jenis') }}">
+                    @endif
+                    @if(request('program'))
+                        <input type="hidden" name="program" value="{{ request('program') }}">
+                    @endif
                     <select name="kelas" class="form-select" onchange="this.form.submit()" style="min-width: 150px; min-height: 36px; font-size: 0.85rem;">
                         <option value="">Semua Kelas</option>
                         <option value="none" {{ request('kelas') === 'none' ? 'selected' : '' }}>Belum Ada Kelas ({{ $tanpaKelasCount }})</option>
@@ -50,9 +56,12 @@
                 <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalImportMhs').showModal()" title="Import Mahasiswa dari File Excel">
                     <i class="ri-file-excel-2-line" style="color: #10b981;"></i> Import Excel
                 </button>
-                <a href="{{ route('admin.mahasiswa.export', ['kelas' => request('kelas'), 'status' => request('status'), 'q' => request('q')]) }}" class="btn btn-outline btn-sm" title="Export Excel">
+                <a href="{{ route('admin.mahasiswa.export', ['kelas' => request('kelas'), 'status' => request('status'), 'jenis' => request('jenis'), 'program' => request('program'), 'q' => request('q')]) }}" class="btn btn-outline btn-sm" title="Export Excel">
                     <i class="ri-download-2-line"></i> Export
                 </a>
+                <button type="button" class="btn btn-outline btn-sm" style="color: #b45309; border-color: #fcd34d; background: #fffbeb;" onclick="document.getElementById('modalResetMassal').showModal()" title="Reset password sementara per kelas dan unduh Excel satu kali">
+                    <i class="ri-key-2-line"></i> Reset Massal
+                </button>
                 <button type="button" class="btn btn-outline btn-sm" style="color: #0369a1; border-color: #7dd3fc; background: #f0f9ff;" onclick="document.getElementById('modalLoginSebagai').showModal()" title="Pilih pengguna dan masuk sebagai pengguna tersebut">
                     <i class="ri-user-shared-line"></i> Login Sebagai
                 </button>
@@ -61,6 +70,51 @@
                 </button>
             </div>
         </div>
+
+        <!-- Tab Pembeda Jenis Pengguna & Program Latihan -->
+        <div style="padding: 0.75rem 1.25rem; border-bottom: 1px solid #e2e8f0; background: #ffffff; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            <a href="{{ route('admin.mahasiswa.index', array_filter(['status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
+               class="btn btn-sm {{ !request('jenis') && !request('program') ? 'btn-primary' : 'btn-outline' }}">
+                Semua ({{ $mahasiswaKampusCount + $pesertaUmumCount }})
+            </a>
+            <a href="{{ route('admin.mahasiswa.index', array_filter(['jenis' => 'mahasiswa', 'status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
+               class="btn btn-sm {{ request('jenis') === 'mahasiswa' ? 'btn-green' : 'btn-outline' }}">
+                <i class="ri-graduation-cap-line"></i> Mahasiswa ({{ $mahasiswaKampusCount }})
+            </a>
+            <a href="{{ route('admin.mahasiswa.index', array_filter(['jenis' => 'umum', 'status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
+               class="btn btn-sm {{ request('jenis') === 'umum' && !request('program') ? 'btn-primary' : 'btn-outline' }}">
+                <i class="ri-user-star-line"></i> Peserta Latihan / Lainnya ({{ $pesertaUmumCount }})
+            </a>
+            @foreach($kategoriLatihanList as $kl)
+                <a href="{{ route('admin.mahasiswa.index', array_filter(['program' => $kl->slug, 'status' => request('status'), 'kelas' => request('kelas'), 'q' => request('q')])) }}"
+                   class="btn btn-sm {{ request('program') === $kl->slug ? 'btn-primary' : 'btn-outline' }}"
+                   style="font-size: 0.78rem;">
+                    <i class="{{ $kl->ikon }}"></i> {{ $kl->nama }} ({{ $kl->users_count }})
+                </a>
+            @endforeach
+        </div>
+
+        @if(session('reset_result'))
+            @php $rr = session('reset_result'); @endphp
+            <div id="bannerResetResult" style="background: #f0fdf4; border-bottom: 1px solid #86efac; padding: 0.9rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                <div style="font-size: 0.85rem; color: #14532d; line-height: 1.55;">
+                    <div style="font-weight: 700; margin-bottom: 0.15rem;">
+                        <i class="ri-key-2-fill" style="color: #16a34a;"></i> Password sementara baru untuk {{ $rr['nama'] }} (ditampilkan sekali saja)
+                    </div>
+                    <div>
+                        Username: <code class="mono" style="background: #fff; padding: 0.1rem 0.45rem; border-radius: 5px; border: 1px solid #bbf7d0; font-weight: 700;">{{ $rr['username'] }}</code>
+                        &nbsp;&bull;&nbsp;
+                        Password Sementara: <code id="resetResultPwd" class="mono" style="background: #fff; padding: 0.1rem 0.45rem; border-radius: 5px; border: 1px solid #bbf7d0; font-weight: 700;">{{ $rr['password'] }}</code>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 0.45rem; align-items: center;">
+                    <button type="button" class="btn btn-sm btn-green" onclick="salinInfoReset(@js($rr['nama']), @js($rr['username']), @js($rr['password']))">
+                        <i class="ri-file-copy-line"></i> Salin Info Login
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('bannerResetResult').remove()">Tutup</button>
+                </div>
+            </div>
+        @endif
 
         @if($pendingCount > 0)
             <div style="background: #fffbeb; border-bottom: 1px solid #fde68a; padding: 0.7rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
@@ -78,15 +132,15 @@
             <div style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 0.6rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                 <div style="display: flex; align-items: center; gap: 0.75rem;">
                     <span style="font-size: 0.85rem; color: #64748b;">
-                        Total: <strong>{{ $mahasiswa->total() }}</strong> Mahasiswa Terdaftar
+                        Total: <strong>{{ $mahasiswa->total() }}</strong> Pengguna Terdaftar
                     </span>
                     <button type="button" id="btnHapusMhsTerpilih" class="btn btn-danger btn-sm" style="display: none;" onclick="confirmBulkDeleteMhs()">
-                        <i class="ri-delete-bin-line"></i> Hapus (<span id="mhsSelectedCount">0</span>) Mahasiswa Terpilih
+                        <i class="ri-delete-bin-line"></i> Hapus (<span id="mhsSelectedCount">0</span>) Pengguna Terpilih
                     </button>
                 </div>
                 <div>
                     <button type="button" class="btn btn-outline btn-sm" style="color: #ef4444; border-color: #fca5a5;" onclick="confirmDeleteAllMhs()">
-                        <i class="ri-delete-bin-7-line"></i> Hapus Semua Mahasiswa{{ request('kelas') || request('status') || request('q') ? ' (Sesuai Filter)' : '' }}
+                        <i class="ri-delete-bin-7-line"></i> Hapus Semua Pengguna{{ request('kelas') || request('status') || request('jenis') || request('program') || request('q') ? ' (Sesuai Filter)' : '' }}
                     </button>
                 </div>
             </div>
@@ -98,6 +152,8 @@
             <input type="hidden" name="all" id="mhsDeleteAllInput" value="0">
             <input type="hidden" name="kelas" value="{{ request('kelas') }}">
             <input type="hidden" name="status" value="{{ request('status') }}">
+            <input type="hidden" name="jenis" value="{{ request('jenis') }}">
+            <input type="hidden" name="program" value="{{ request('program') }}">
             <input type="hidden" name="q" value="{{ request('q') }}">
         </form>
 
@@ -134,10 +190,12 @@
                                     <div style="font-weight: 600; color: #1e293b;">{{ $m->name }}</div>
                                     <div style="display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 2px;">
                                         @if($m->isPesertaUmum())
-                                            <span class="badge badge-blue" style="font-size: 0.68rem;">Peserta Latihan</span>
+                                            <span class="badge badge-blue" style="font-size: 0.68rem;"><i class="ri-user-star-line"></i> Peserta Latihan</span>
+                                        @else
+                                            <span class="badge badge-green" style="font-size: 0.68rem;"><i class="ri-graduation-cap-line"></i> Mahasiswa</span>
                                         @endif
                                         @foreach($m->kategoriLatihan as $kl)
-                                            <span class="badge" style="font-size: 0.68rem; background: #f0fdf4; color: #166534;">{{ $kl->nama }}</span>
+                                            <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #334155;">{{ $kl->nama }}</span>
                                         @endforeach
                                     </div>
                                     @if($m->email || $m->no_hp)
@@ -185,11 +243,21 @@
                                         </button>
                                         <button type="button"
                                                 class="btn-icon"
+                                                style="color: #b45309;"
+                                                onclick="bukaModalResetPassword('{{ route('admin.mahasiswa.reset-password', $m) }}', @js($m->name), @js($m->username))"
+                                                title="Reset Password Cepat {{ $m->name }}">
+                                            <i class="ri-key-2-line"></i>
+                                        </button>
+                                        <button type="button"
+                                                class="btn-icon"
                                                 style="color: #0284c7;"
                                                 onclick="loginSebagai('{{ route('admin.mahasiswa.impersonate', $m) }}', @js($m->name), @js($m->username))"
                                                 title="Login Sebagai {{ $m->name }}">
                                             <i class="ri-user-shared-line"></i>
                                         </button>
+                                        <a href="{{ route('admin.log.index', ['q' => $m->username]) }}" class="btn-icon" title="Lihat Log Aktivitas {{ $m->name }}">
+                                            <i class="ri-history-line" style="color: #475569;"></i>
+                                        </a>
                                         <a href="{{ route('admin.mahasiswa.edit', $m) }}" class="btn-icon" title="Edit Mahasiswa">
                                             <i class="ri-edit-line" style="color: #ea580c;"></i>
                                         </a>
@@ -228,6 +296,86 @@
             </div>
         @endif
     </div>
+
+    <!-- Modal Reset Password Cepat (1 Pengguna) -->
+    <dialog class="modal" id="modalResetPasswordMhs">
+        <div class="modal-header">
+            <h3><i class="ri-key-2-line" style="color: #b45309;"></i> Reset Password Cepat</h3>
+            <button type="button" class="btn-icon" onclick="this.closest('dialog').close()">&times;</button>
+        </div>
+        <form id="formResetPasswordMhs" method="POST">
+            @csrf
+            <div class="modal-body">
+                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 0.8rem 1rem; margin-bottom: 1rem; font-size: 0.84rem; color: #92400e;">
+                    Password baru hanya ditampilkan <strong>satu kali</strong> setelah Anda simpan, sehingga aman dan bisa langsung disalin untuk peserta.
+                </div>
+                <div style="font-size: 0.86rem; margin-bottom: 0.85rem;">
+                    Pengguna: <strong id="rpNama"></strong> (<span id="rpUsername" class="mono"></span>)
+                </div>
+                <div class="form-group mb-0">
+                    <label for="rpPasswordBaru" class="form-label">Password Sementara Baru (Opsional)</label>
+                    <input type="text" name="password_baru" id="rpPasswordBaru" class="form-control mono" minlength="6" maxlength="100" placeholder="Kosongkan untuk generate acak 10 karakter">
+                    <div class="form-hint">Sarankan peserta mengganti password setelah login lewat menu Profil Saya.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Batal</button>
+                <button type="submit" class="btn btn-primary"><i class="ri-key-2-line"></i> Reset &amp; Tampilkan Password</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Modal Reset Password Massal per Kelas -->
+    <dialog class="modal" id="modalResetMassal">
+        <div class="modal-header">
+            <h3><i class="ri-key-2-fill" style="color: #b45309;"></i> Reset Password Massal per Kelas</h3>
+            <button type="button" class="btn-icon" onclick="this.closest('dialog').close()">&times;</button>
+        </div>
+        <form action="{{ route('admin.mahasiswa.reset-password-massal') }}" method="POST" onsubmit="return confirm('Yakin ingin mereset password semua mahasiswa pada pilihan ini? File Excel berisi password sementara baru akan langsung diunduh.')">
+            @csrf
+            <div class="modal-body">
+                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 0.8rem 1rem; margin-bottom: 1rem; font-size: 0.83rem; color: #92400e; line-height: 1.55;">
+                    Akun <strong>Admin tidak akan direset</strong>. Setelah proses selesai, file Excel berisi username dan password sementara baru akan langsung terunduh satu kali.
+                </div>
+
+                <div class="form-group">
+                    <label for="rmKelas" class="form-label">Target Kelas / Kelompok</label>
+                    <select name="kelas" id="rmKelas" class="form-select">
+                        <option value="">-- Semua Pengguna (Mahasiswa &amp; Peserta Latihan) --</option>
+                        <option value="none">Belum Ada Kelas ({{ $tanpaKelasCount }})</option>
+                        @foreach($kelasList as $k)
+                            <option value="{{ $k->id }}" {{ request('kelas') == $k->id ? 'selected' : '' }}>
+                                Kelas {{ $k->nama }} ({{ $k->mahasiswa_count }})
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Mode Password Sementara</label>
+                    <div style="display: flex; flex-direction: column; gap: 0.45rem;">
+                        <label class="check" style="padding: 0.55rem 0.75rem; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 8px;">
+                            <input type="radio" name="mode" value="acak" checked onchange="toggleModeResetMassal(this.value)">
+                            <span><strong>Acak unik tiap peserta</strong> (Disarankan, lebih aman)</span>
+                        </label>
+                        <label class="check" style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; background: #fff; border-radius: 8px;">
+                            <input type="radio" name="mode" value="seragam" onchange="toggleModeResetMassal(this.value)">
+                            <span><strong>Satu password sementara yang sama</strong></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="form-group mb-0" id="rmSeragamWrap" style="display: none;">
+                    <label for="rmPasswordSeragam" class="form-label">Password Sementara Seragam <span class="req">*</span></label>
+                    <input type="text" name="password_seragam" id="rmPasswordSeragam" class="form-control mono" minlength="6" maxlength="100" placeholder="Minimal 6 karakter, mis. Ujian2027!">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Batal</button>
+                <button type="submit" class="btn btn-primary"><i class="ri-file-excel-2-line"></i> Reset &amp; Unduh Excel</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- Modal Login Sebagai Pengguna -->
     <dialog class="modal modal-lg" id="modalLoginSebagai">
@@ -461,6 +609,31 @@
     </dialog>
 
     <script>
+        function bukaModalResetPassword(url, nama, username) {
+            document.getElementById('formResetPasswordMhs').action = url;
+            document.getElementById('rpNama').textContent = nama;
+            document.getElementById('rpUsername').textContent = username;
+            document.getElementById('rpPasswordBaru').value = '';
+            document.getElementById('modalResetPasswordMhs').showModal();
+        }
+
+        function salinInfoReset(nama, username, password) {
+            const teks = `Info Login LMS Kids\nNama: ${nama}\nUsername: ${username}\nPassword Sementara: ${password}\n\nSegera ganti password setelah login melalui menu Profil Saya.`;
+            navigator.clipboard.writeText(teks).then(() => {
+                alert('Info login berhasil disalin. Silakan paste ke WhatsApp atau pesan peserta.');
+            }).catch(() => {
+                prompt('Salin info login berikut:', teks);
+            });
+        }
+
+        function toggleModeResetMassal(mode) {
+            const wrap = document.getElementById('rmSeragamWrap');
+            const input = document.getElementById('rmPasswordSeragam');
+            const show = mode === 'seragam';
+            wrap.style.display = show ? 'block' : 'none';
+            input.required = show;
+        }
+
         function loginSebagai(url, nama, username) {
             if (confirm(`Login sebagai ${nama} (${username})?\n\nAnda akan masuk ke tampilan mahasiswa dan bisa kembali ke akun Admin kapan saja.`)) {
                 const form = document.getElementById('formImpersonateMhs');
@@ -556,8 +729,8 @@
         }
 
         function confirmDeleteAllMhs() {
-            const filterInfo = "{{ request('kelas') || request('status') || request('q') ? 'sesuai filter saat ini' : 'seluruhnya di sistem' }}";
-            if (confirm(`PERINGATAN: Yakin ingin menghapus SEMUA data mahasiswa ${filterInfo}?\n\nCatatan: Akun Admin TIDAK akan dihapus.`)) {
+            const filterInfo = "{{ request('kelas') || request('status') || request('jenis') || request('program') || request('q') ? 'sesuai filter saat ini' : 'seluruhnya di sistem' }}";
+            if (confirm(`PERINGATAN: Yakin ingin menghapus SEMUA data pengguna ${filterInfo}?\n\nCatatan: Akun Admin TIDAK akan dihapus.`)) {
                 document.getElementById('mhsDeleteAllInput').value = '1';
                 document.getElementById('formBulkDeleteMhs').submit();
             }

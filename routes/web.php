@@ -23,6 +23,12 @@ Route::middleware('guest')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::post('/kirim-ulang-aktivasi', [AuthController::class, 'resendVerification'])
         ->name('email.resend')->middleware('throttle:5,1');
+    Route::get('/lupa-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
+    Route::post('/lupa-password', [AuthController::class, 'sendResetLink'])
+        ->name('password.email')->middleware('throttle:5,1');
+    Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])
+        ->name('password.update')->middleware('throttle:10,1');
 });
 
 Route::get('/aktivasi-email/{token}', [AuthController::class, 'verifyEmail'])->name('email.verify');
@@ -39,6 +45,8 @@ Route::middleware('auth')->group(function () {
 
         // Mahasiswa
         Route::patch('mahasiswa/{mahasiswa}/aktivasi', [Admin\MahasiswaController::class, 'aktivasi'])->name('mahasiswa.aktivasi');
+        Route::post('mahasiswa/{mahasiswa}/reset-password', [Admin\MahasiswaController::class, 'resetPassword'])->name('mahasiswa.reset-password');
+        Route::post('mahasiswa/reset-password-massal', [Admin\MahasiswaController::class, 'bulkResetPassword'])->name('mahasiswa.reset-password-massal');
         Route::post('mahasiswa/{mahasiswa}/login-sebagai', [Admin\MahasiswaController::class, 'impersonate'])->name('mahasiswa.impersonate');
         Route::get('mahasiswa/template', [Admin\MahasiswaController::class, 'template'])->name('mahasiswa.template');
         Route::get('mahasiswa/export', [Admin\MahasiswaController::class, 'export'])->name('mahasiswa.export');
@@ -94,6 +102,10 @@ Route::middleware('auth')->group(function () {
         // Rekap / Legger
         Route::get('rekap', [Admin\RekapController::class, 'index'])->name('rekap');
         Route::get('rekap/export', [Admin\RekapController::class, 'export'])->name('rekap.export');
+
+        // Log Aktivitas
+        Route::get('log-aktivitas', [Admin\ActivityLogController::class, 'index'])->name('log.index');
+        Route::delete('log-aktivitas', [Admin\ActivityLogController::class, 'clear'])->name('log.clear');
     });
 
     // ================= MAHASISWA =================

@@ -128,6 +128,15 @@
                         <td><a href="{{ route('admin.soal.index', ['mk' => $p->id]) }}" class="badge badge-blue">{{ $p->soal_count }} soal</a></td>
                         <td style="text-align: right;">
                             <div class="actions">
+                                <a href="{{ route('admin.soal.template', ['tipe' => $p->kategori, 'mk' => $p->id]) }}" class="btn btn-sm btn-outline" title="Download Template Soal Excel">
+                                    <i class="ri-file-download-line" style="color: #0284c7;"></i> Template
+                                </a>
+                                <a href="{{ route('admin.soal.export', ['kategori' => $p->kategori, 'mk' => $p->id]) }}" class="btn btn-sm btn-outline" title="Export Soal ke Excel">
+                                    <i class="ri-download-2-line" style="color: #10b981;"></i> Export
+                                </a>
+                                <a href="{{ route('admin.soal.index', ['mk' => $p->id, 'import' => 1]) }}" class="btn btn-sm btn-soft" title="Import Soal dari Excel">
+                                    <i class="ri-upload-2-line"></i> Import
+                                </a>
                                 <a href="{{ route('admin.paket.edit', $p) }}" class="btn-icon" title="Edit paket"><i class="ri-edit-line" style="color: #ea580c;"></i></a>
                                 <form action="{{ route('admin.paket.destroy', $p) }}" method="POST" onsubmit="return confirm('Hapus paket ini beserta {{ $p->soal_count }} soal di dalamnya?')">
                                     @csrf @method('DELETE')

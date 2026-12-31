@@ -88,11 +88,14 @@
             @enderror
         </div>
 
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; gap: 0.5rem; flex-wrap: wrap;">
             <label class="check">
                 <input type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}>
-                <span style="font-size: 0.82rem; color: #475569;">Ingat Saya di Perangkat Ini</span>
+                <span style="font-size: 0.82rem; color: #475569;">Ingat Saya</span>
             </label>
+            <a href="{{ route('password.request') }}" style="font-size: 0.82rem; font-weight: 600; color: #0284c7;">
+                Lupa Password?
+            </a>
         </div>
 
         <button type="submit" class="btn btn-primary btn-block btn-lg" style="box-shadow: 0 4px 14px rgba(95, 18, 35, 0.35);">

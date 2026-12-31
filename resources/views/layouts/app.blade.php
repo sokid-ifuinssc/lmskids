@@ -40,6 +40,10 @@
             <nav class="nav">
                 @if(auth()->user()->isAdmin())
                     <div class="nav-label">Menu Dosen</div>
+                    <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
+                        <i class="ri-dashboard-line"></i>
+                        <span>Dashboard</span>
+                    </a>
                     @php
                         $ujianAktif = request()->route('ujian');
                         $katAktif = $ujianAktif instanceof \App\Models\Ujian
@@ -89,6 +93,10 @@
                     <a href="{{ route('admin.rekap') }}" class="{{ request()->routeIs('admin.rekap*') ? 'active' : '' }}">
                         <i class="ri-bar-chart-box-line"></i>
                         <span>Laporan Nilai</span>
+                    </a>
+                    <a href="{{ route('admin.log.index') }}" class="{{ request()->routeIs('admin.log.*') ? 'active' : '' }}">
+                        <i class="ri-history-line"></i>
+                        <span>Log Aktivitas</span>
                     </a>
                     <a href="{{ route('profil') }}" class="{{ request()->routeIs('profil') ? 'active' : '' }}">
                         <i class="ri-user-settings-line"></i>

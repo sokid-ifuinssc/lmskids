@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\AkunDiaktifkanAdmin;
+use App\Models\ActivityLog;
 use App\Models\KategoriLatihan;
 use App\Models\Kelas;
 use App\Models\User;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class MahasiswaController extends Controller
@@ -21,6 +23,9 @@ class MahasiswaController extends Controller
     private function filteredQuery(Request $request): Builder
     {
         return User::mahasiswa()->with(['kelas', 'kategoriLatihan'])
+            ->when($request->jenis === 'mahasiswa', fn ($q) => $q->where('jenis_peserta', '!=', 'umum'))
+            ->when($request->jenis === 'umum', fn ($q) => $q->where('jenis_peserta', 'umum'))
+            ->when($request->filled('program'), fn ($q) => $q->whereHas('kategoriLatihan', fn ($k) => $k->where('kategori_latihan.slug', $request->program)))
             ->when($request->kelas === 'none', fn ($q) => $q->whereNull('kelas_id'))
             ->when($request->filled('kelas') && $request->kelas !== 'none', fn ($q) => $q->where('kelas_id', $request->kelas))
             ->when($request->status === 'pending', fn ($q) => $q->where('is_active', false))
@@ -58,6 +63,8 @@ class MahasiswaController extends Controller
         $kelasList = Kelas::withCount('mahasiswa')->orderBy('nama')->get();
         $pendingCount = User::mahasiswa()->where('is_active', false)->count();
         $tanpaKelasCount = User::mahasiswa()->whereNull('kelas_id')->count();
+        $mahasiswaKampusCount = User::mahasiswa()->where('jenis_peserta', '!=', 'umum')->count();
+        $pesertaUmumCount = User::mahasiswa()->where('jenis_peserta', 'umum')->count();
 
         $mahasiswa = $this->filteredQuery($request)
             ->orderBy('is_active')
@@ -71,9 +78,18 @@ class MahasiswaController extends Controller
             ->orderBy('username')
             ->get(['id', 'username', 'nik', 'name', 'kelas_id', 'is_active']);
 
-        $kategoriLatihanList = KategoriLatihan::orderBy('urutan')->orderBy('nama')->get();
+        $kategoriLatihanList = KategoriLatihan::withCount('users')->orderBy('urutan')->orderBy('nama')->get();
 
-        return view('admin.mahasiswa.index', compact('mahasiswa', 'allMahasiswa', 'kelasList', 'kategoriLatihanList', 'pendingCount', 'tanpaKelasCount'));
+        return view('admin.mahasiswa.index', compact(
+            'mahasiswa',
+            'allMahasiswa',
+            'kelasList',
+            'kategoriLatihanList',
+            'pendingCount',
+            'tanpaKelasCount',
+            'mahasiswaKampusCount',
+            'pesertaUmumCount'
+        ));
     }
 
     public function impersonate(Request $request, User $mahasiswa)
@@ -81,12 +97,101 @@ class MahasiswaController extends Controller
         abort_if($mahasiswa->isAdmin(), 403, 'Tidak dapat login sebagai akun admin lain.');
 
         $admin = $request->user();
+        ActivityLog::catat($request, 'Login Sebagai (' . $mahasiswa->username . ')', $admin);
         $request->session()->put('impersonator_id', $admin->id);
         Auth::login($mahasiswa);
         $request->session()->regenerate();
 
         return redirect()->route('mhs.dashboard')
             ->with('success', "Anda sedang masuk sebagai {$mahasiswa->name} ({$mahasiswa->username}). Klik 'Kembali ke Admin' di bagian atas untuk kembali.");
+    }
+
+    public function resetPassword(Request $request, User $mahasiswa)
+    {
+        abort_if($mahasiswa->isAdmin(), 403, 'Gunakan menu Profil Saya untuk mengubah password admin.');
+
+        $data = $request->validate([
+            'password_baru' => 'nullable|string|min:6|max:100',
+        ], [], ['password_baru' => 'Password sementara baru']);
+
+        $plainPassword = trim((string) ($data['password_baru'] ?? ''));
+        if ($plainPassword === '') {
+            $plainPassword = Str::password(10, symbols: false);
+        }
+
+        $mahasiswa->password = $plainPassword;
+        $mahasiswa->save();
+
+        ActivityLog::catat($request, 'Reset Password Cepat (' . $mahasiswa->username . ')', $request->user());
+
+        return back()->with('reset_result', [
+            'nama' => $mahasiswa->name,
+            'username' => $mahasiswa->username,
+            'password' => $plainPassword,
+            'no_hp' => $mahasiswa->no_hp,
+            'email' => $mahasiswa->email,
+        ]);
+    }
+
+    public function bulkResetPassword(Request $request, ExcelService $excel)
+    {
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(300);
+
+        $data = $request->validate([
+            'kelas' => 'nullable|string',
+            'mode' => 'required|in:acak,seragam',
+            'password_seragam' => 'nullable|required_if:mode,seragam|string|min:6|max:100',
+        ], [
+            'password_seragam.required_if' => 'Isi password sementara seragam minimal 6 karakter.',
+        ], [
+            'password_seragam' => 'Password seragam',
+        ]);
+
+        $query = User::mahasiswa()->with('kelas');
+        if (($data['kelas'] ?? '') === 'none') {
+            $query->whereNull('kelas_id');
+        } elseif (! empty($data['kelas'])) {
+            $query->where('kelas_id', $data['kelas']);
+        }
+
+        $targets = $query->orderBy('kelas_id')->orderBy('username')->get();
+        if ($targets->isEmpty()) {
+            return back()->with('error', 'Tidak ada mahasiswa yang cocok dengan pilihan kelas tersebut.');
+        }
+
+        $rows = [];
+        $mode = $data['mode'];
+        $seragam = (string) ($data['password_seragam'] ?? '');
+
+        DB::transaction(function () use ($targets, $mode, $seragam, &$rows) {
+            foreach ($targets as $i => $m) {
+                $plain = $mode === 'acak' ? Str::password(10, symbols: false) : $seragam;
+                // Cost 4 agar cepat untuk massal; otomatis dire-hash ke cost default saat pengguna login.
+                $m->password = password_hash($plain, PASSWORD_BCRYPT, ['cost' => 4]);
+                $m->save();
+
+                $rows[] = [
+                    $i + 1,
+                    $m->username,
+                    $m->name,
+                    $m->kelas?->nama ?? 'Belum Dialokasikan',
+                    $plain,
+                ];
+            }
+        });
+
+        ActivityLog::catat($request, 'Reset Password Massal (' . count($rows) . ' pengguna)', $request->user());
+
+        $filename = 'hasil_reset_password_' . now()->format('Ymd_His') . '.xlsx';
+
+        return $excel->download(
+            $filename,
+            ['No', 'NIM/NIK', 'Nama', 'Kelas', 'Password Sementara Baru'],
+            $rows,
+            'Reset Password',
+            ['PENTING: Simpan file ini dengan aman dan segera bagikan ke masing-masing peserta. Password hanya ditampilkan sekali ini.']
+        );
     }
 
     public function store(Request $request)
@@ -171,6 +276,8 @@ class MahasiswaController extends Controller
             $mahasiswa->kategoriLatihan()->sync($data['kategori_ids'] ?? []);
         }
 
+        ActivityLog::catat($request, ($mahasiswa->is_active ? 'Validasi Aktif (' : 'Nonaktifkan (') . $mahasiswa->username . ')', $request->user());
+
         if (! $wasActive && $mahasiswa->is_active) {
             $this->notifyActivated($mahasiswa);
         }
@@ -211,6 +318,8 @@ class MahasiswaController extends Controller
         if ($request->has('kategori_ids') || $request->has('kategori_ids_submitted')) {
             $mahasiswa->kategoriLatihan()->sync($data['kategori_ids'] ?? []);
         }
+
+        ActivityLog::catat($request, ($mahasiswa->is_active ? 'Validasi Aktif (' : 'Nonaktifkan (') . $mahasiswa->username . ')', $request->user());
 
         if (! $wasActive && $mahasiswa->is_active) {
             $this->notifyActivated($mahasiswa);
@@ -266,6 +375,7 @@ class MahasiswaController extends Controller
                 $i + 1,
                 $m->username,
                 $m->name,
+                $m->isPesertaUmum() ? 'Peserta Latihan' : 'Mahasiswa',
                 $m->no_hp ?? '-',
                 $m->email ?? '-',
                 $m->kelas?->nama ?? 'Belum Dialokasikan',
@@ -273,7 +383,7 @@ class MahasiswaController extends Controller
             ])
             ->all();
 
-        return $excel->download('data_mahasiswa.xlsx', ['No', 'NIM/NIK', 'Nama', 'No HP', 'Email', 'Kelas', 'Status Akun'], $rows, 'Mahasiswa');
+        return $excel->download('data_mahasiswa.xlsx', ['No', 'NIM/NIK', 'Nama', 'Jenis Peserta', 'No HP', 'Email', 'Kelas', 'Status Akun'], $rows, 'Mahasiswa');
     }
 
     public function import(Request $request, ExcelService $excel)
