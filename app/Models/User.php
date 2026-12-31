@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Support\JenisTes;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,7 +11,7 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use Notifiable;
 
     protected $fillable = [
         'username', 'nik', 'no_hp', 'email', 'email_verified_at',
@@ -88,16 +87,6 @@ class User extends Authenticatable
     public function passwordMudahDitebak(string $password): bool
     {
         return in_array($password, array_filter([$this->username, $this->nik, $this->no_hp, '123456', 'password', 'password123']), true);
-    }
-
-    /** Nomor peserta untuk pendaftar umum, mis. P2701-48213. */
-    public static function nomorPesertaBaru(): string
-    {
-        do {
-            $no = 'P' . now()->format('ym') . '-' . random_int(10000, 99999);
-        } while (static::where('username', $no)->exists());
-
-        return $no;
     }
 
     public function kelas(): BelongsTo

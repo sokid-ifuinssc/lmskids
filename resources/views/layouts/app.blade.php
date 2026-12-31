@@ -90,10 +90,6 @@
                         <i class="ri-bar-chart-box-line"></i>
                         <span>Laporan Nilai</span>
                     </a>
-                    <a href="{{ route('admin.profil-publik') }}" class="{{ request()->routeIs('admin.profil-publik') ? 'active' : '' }}">
-                        <i class="ri-profile-line"></i>
-                        <span>Profil Publik</span>
-                    </a>
                     <a href="{{ route('profil') }}" class="{{ request()->routeIs('profil') ? 'active' : '' }}">
                         <i class="ri-user-settings-line"></i>
                         <span>Profil Saya</span>

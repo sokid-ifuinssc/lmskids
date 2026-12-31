@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\Mahasiswa;
 use App\Http\Controllers\ProfilController;
 use Illuminate\Support\Facades\Route;
@@ -16,8 +15,6 @@ Route::get('/', function () {
 
     return redirect()->route('login');
 })->name('home');
-
-Route::get('/profil-publik', BerandaController::class)->name('profil.publik');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -66,10 +63,6 @@ Route::middleware('auth')->group(function () {
         Route::delete('kategori-latihan/{kategori}', [Admin\PaketController::class, 'destroyKategori'])->name('kategori.destroy');
         Route::post('paket/siapkan', [Admin\PaketController::class, 'siapkan'])->name('paket.siapkan');
         Route::resource('paket', Admin\PaketController::class)->except(['show'])->parameters(['paket' => 'paket']);
-
-        // Profil publik (halaman depan)
-        Route::get('profil-publik', [Admin\ProfilPublikController::class, 'edit'])->name('profil-publik');
-        Route::put('profil-publik', [Admin\ProfilPublikController::class, 'update'])->name('profil-publik.update');
 
         // Bank soal
         Route::get('soal/template/{tipe}', [Admin\SoalController::class, 'template'])->name('soal.template');

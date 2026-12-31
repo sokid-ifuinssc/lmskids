@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Profil Saya')
 @section('page-title')
@@ -68,10 +68,6 @@
                         <div class="invalid">{{ $message }}</div>
                     @enderror
                 </div>
-
-                @if($user->isAdmin())
-                    <a href="{{ route('admin.profil-publik') }}" class="btn btn-outline btn-block"><i class="ri-profile-line"></i> Atur Profil Publik (halaman depan)</a>
-                @endif
 
                 <hr style="border: 0; border-top: 1px dashed #e2e8f0; margin: 1.75rem 0 1.25rem;">
 

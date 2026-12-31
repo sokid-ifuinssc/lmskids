@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Kelas;
 use App\Models\MataKuliah;
-use App\Models\ProfilPublik;
 use App\Models\Soal;
 use App\Models\Ujian;
 use App\Models\UjianPeserta;
@@ -264,22 +263,6 @@ class PaketTesTest extends TestCase
         $this->assertSame('berlangsung', UjianPeserta::first()->status);
         $this->artisan('ujian:tutup-kedaluwarsa', ['--jalankan' => true])->assertSuccessful();
         $this->assertSame('selesai', UjianPeserta::first()->status);
-    }
-
-    public function test_profil_publik_dan_beranda(): void
-    {
-        $this->put(route('admin.profil-publik.update'), [
-            'nama' => 'Sokid, M.Kom.', 'email' => 'publik@contoh.id', 'keahlian' => "Big data\nJaringan", 'bio' => '<script>x</script>', 'tampil' => ['bio', 'keahlian'],
-        ])->assertSessionHasNoErrors();
-        $this->get(route('admin.profil-publik'))->assertOk();
-        $this->assertSame(1, ProfilPublik::count());
-        $this->get('/')->assertRedirect(route('admin.dashboard'));
-
-        $this->post('/logout');
-        $this->get('/')->assertRedirect(route('login'));
-        $this->get('/profil-publik')->assertOk()->assertSee('Sokid, M.Kom.')->assertSee('Jaringan')
-            ->assertDontSee('publik@contoh.id')->assertDontSee('<script>x', false);
-        $this->get(route('admin.paket.index'))->assertRedirect('/login');
     }
 
     public function test_peringatan_password_mudah_ditebak(): void
