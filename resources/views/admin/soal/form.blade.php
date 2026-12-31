@@ -92,77 +92,102 @@
                     </div>
                 </div>
 
+                <!-- Bacaan / Wacana Bersama (seperti Hilal Smart) -->
+                <div class="form-group" style="margin-top: 1.25rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.9rem 1rem;">
+                    <label for="passage_id" class="form-label">
+                        <i class="ri-article-line" style="color: #0284c7;"></i> Bacaan / Wacana Bersama (Opsional)
+                    </label>
+                    <select name="passage_id" id="passage_id" class="form-select" style="margin-bottom: 0.55rem;" onchange="toggleWacanaBaru()">
+                        <option value="">-- Tanpa bacaan / tulis bacaan baru di bawah --</option>
+                        @foreach($passageList ?? [] as $p)
+                            <option value="{{ $p->id }}" data-mk="{{ $p->mata_kuliah_id }}" {{ old('passage_id', $soal->passage_id) == $p->id ? 'selected' : '' }}>
+                                [Bacaan #{{ $p->id }}] {{ $p->cuplikan }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <div id="boxWacanaBaru">
+                        @include('partials.rich-editor', ['target' => 'wacana_baru'])
+                        <textarea name="wacana_baru" id="wacana_baru" class="form-control rich-textarea" rows="3" placeholder="Ketik teks bacaan/paragraf baru (mendukung tebal, tabel, Arab/RTL). Otomatis bisa dipakai ulang untuk soal berikutnya...">{{ old('wacana_baru') }}</textarea>
+                    </div>
+                    @error('wacana_baru') <div class="invalid">{{ $message }}</div> @enderror
+                </div>
+
                 <!-- Isi Pertanyaan -->
                 <div class="form-group" style="margin-top: 1.25rem;">
                     <label for="pertanyaan" class="form-label">
                         Pertanyaan Soal <span class="req">*</span>
                     </label>
+                    @include('partials.rich-editor', ['target' => 'pertanyaan'])
                     <textarea name="pertanyaan"
                               id="pertanyaan"
-                              class="form-control @error('pertanyaan') is-invalid @enderror"
+                              class="form-control rich-textarea @error('pertanyaan') is-invalid @enderror"
                               rows="4"
-                              placeholder="Tuliskan teks pertanyaan soal..."
+                              placeholder="Tuliskan teks pertanyaan soal (gunakan tombol di atas untuk tebal, tabel, daftar, rumus sub/sup, atau teks Arab/RTL)..."
                               required>{{ old('pertanyaan', $soal->pertanyaan) }}</textarea>
                     @error('pertanyaan')
                         <div class="invalid">{{ $message }}</div>
                     @enderror
                 </div>
 
-                <!-- Gambar soal -->
-                <div class="form-group">
-                    <label for="gambar_baru" class="form-label">Gambar Soal (Opsional)</label>
-                    @if($soal->gambar)
-                        <div style="margin-bottom: 0.5rem;">
-                            <img src="{{ asset($soal->gambar) }}" alt="Gambar soal saat ini" style="max-width: 260px; border: 1px solid #e2e8f0; border-radius: 8px;">
-                            <label class="check"><input type="checkbox" name="hapus_gambar" value="1"> <span>Hapus gambar</span></label>
-                        </div>
-                    @endif
-                    <input type="file" name="gambar_baru" id="gambar_baru" class="form-control" accept="image/jpeg,image/png,image/webp">
-                    <div class="form-hint">JPG, PNG, atau WebP, maksimal 2 MB. Untuk soal figural, letakkan pilihan A-E di dalam gambar.</div>
-                    @error('gambar_baru') <div class="invalid">{{ $message }}</div> @enderror
+                <!-- Media Soal: Gambar & Video YouTube -->
+                <div class="grid grid-2" style="gap: 1rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.9rem 1rem; margin-bottom: 1rem;">
+                    <div class="form-group mb-0">
+                        <label for="gambar_baru" class="form-label"><i class="ri-image-add-line" style="color: #10b981;"></i> Gambar Soal (Opsional)</label>
+                        @if($soal->gambar)
+                            <div style="margin-bottom: 0.5rem;">
+                                <img src="{{ asset($soal->gambar) }}" alt="Gambar soal saat ini" style="max-width: 240px; max-height: 140px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                                <label class="check"><input type="checkbox" name="hapus_gambar" value="1"> <span>Hapus gambar</span></label>
+                            </div>
+                        @endif
+                        <input type="file" name="gambar_baru" id="gambar_baru" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
+                        <div class="form-hint">JPG, PNG, WebP, atau GIF, maksimal 4 MB.</div>
+                        @error('gambar_baru') <div class="invalid">{{ $message }}</div> @enderror
+                    </div>
+                    <div class="form-group mb-0">
+                        <label for="video_url" class="form-label"><i class="ri-youtube-line" style="color: #dc2626;"></i> Link Video YouTube (Opsional)</label>
+                        <input type="url" name="video_url" id="video_url" class="form-control @error('video_url') is-invalid @enderror" value="{{ old('video_url', $soal->video_url) }}" placeholder="https://www.youtube.com/watch?v=...">
+                        <div class="form-hint">Tempel link YouTube jika soal menyertakan tayangan video.</div>
+                        @error('video_url') <div class="invalid">{{ $message }}</div> @enderror
+                    </div>
                 </div>
 
                 <!-- Container Pilihan Ganda -->
                 <div id="pgBox" style="{{ old('tipe', $soal->tipe ?? 'pg') === 'essay' ? 'display: none;' : '' }}">
-                    <div style="font-weight: 700; font-size: 0.9rem; color: #1e293b; margin: 1.25rem 0 0.75rem; display: flex; align-items: center; gap: 0.35rem;">
-                        <i class="ri-list-check-2" style="color: #2f6f4f;"></i> Pilihan Jawaban & Kunci
+                    <div style="font-weight: 700; font-size: 0.9rem; color: #1e293b; margin: 1.25rem 0 0.75rem; display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+                        <i class="ri-list-check-2" style="color: #2f6f4f;"></i> Pilihan Jawaban &amp; Kunci
+                        <span class="text-xs text-muted" style="font-weight: 400;">(Tiap opsi boleh teks, gambar, atau keduanya)</span>
                     </div>
 
                     <div class="grid grid-2" style="gap: 1rem;">
-                        <div class="form-group mb-2">
-                            <label class="form-label">Pilihan A <span class="req">*</span></label>
-                            <input type="text" name="opsi_a" class="form-control @error('opsi_a') is-invalid @enderror"
-                                   value="{{ old('opsi_a', $soal->opsi_a) }}" placeholder="Isi pilihan A...">
-                            @error('opsi_a') <div class="invalid">{{ $message }}</div> @enderror
-                        </div>
+                        @foreach(['A' => false, 'B' => false, 'C' => false, 'D' => false, 'E' => true] as $huruf => $opsional)
+                            @php
+                                $field = 'opsi_' . strtolower($huruf);
+                                $imgUrl = $soal->gambarOpsiUrl($huruf);
+                            @endphp
+                            <div class="form-group mb-2" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.7rem 0.85rem;">
+                                <label class="form-label">Pilihan {{ $huruf }} @if($opsional) (Opsional) @else <span class="req">*</span> @endif</label>
+                                <input type="text" name="{{ $field }}" class="form-control @error($field) is-invalid @enderror"
+                                       value="{{ old($field, $soal->{$field}) }}" placeholder="Isi teks pilihan {{ $huruf }} (atau kosongkan jika pakai gambar)...">
+                                @error($field) <div class="invalid">{{ $message }}</div> @enderror
 
-                        <div class="form-group mb-2">
-                            <label class="form-label">Pilihan B <span class="req">*</span></label>
-                            <input type="text" name="opsi_b" class="form-control @error('opsi_b') is-invalid @enderror"
-                                   value="{{ old('opsi_b', $soal->opsi_b) }}" placeholder="Isi pilihan B...">
-                            @error('opsi_b') <div class="invalid">{{ $message }}</div> @enderror
-                        </div>
-
-                        <div class="form-group mb-2">
-                            <label class="form-label">Pilihan C <span class="req">*</span></label>
-                            <input type="text" name="opsi_c" class="form-control @error('opsi_c') is-invalid @enderror"
-                                   value="{{ old('opsi_c', $soal->opsi_c) }}" placeholder="Isi pilihan C...">
-                            @error('opsi_c') <div class="invalid">{{ $message }}</div> @enderror
-                        </div>
-
-                        <div class="form-group mb-2">
-                            <label class="form-label">Pilihan D <span class="req">*</span></label>
-                            <input type="text" name="opsi_d" class="form-control @error('opsi_d') is-invalid @enderror"
-                                   value="{{ old('opsi_d', $soal->opsi_d) }}" placeholder="Isi pilihan D...">
-                            @error('opsi_d') <div class="invalid">{{ $message }}</div> @enderror
-                        </div>
-
-                        <div class="form-group mb-2 khusus-paket">
-                            <label class="form-label">Pilihan E</label>
-                            <input type="text" name="opsi_e" class="form-control @error('opsi_e') is-invalid @enderror"
-                                   value="{{ old('opsi_e', $soal->opsi_e) }}" placeholder="Isi pilihan E (boleh kosong bila hanya 4 opsi)...">
-                            @error('opsi_e') <div class="invalid">{{ $message }}</div> @enderror
-                        </div>
+                                <div style="margin-top: 0.5rem;">
+                                    <label class="text-xs text-muted" style="display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.25rem; font-weight: 600;">
+                                        <i class="ri-image-line" style="color: #10b981;"></i> Gambar Pilihan {{ $huruf }} (Opsional)
+                                    </label>
+                                    <input type="file" name="opsi_gambar_baru[{{ $huruf }}]" class="form-control" style="font-size: 0.78rem; padding: 0.35rem 0.55rem;" accept="image/jpeg,image/png,image/webp,image/gif">
+                                    @error('opsi_gambar_baru.' . $huruf) <div class="invalid">{{ $message }}</div> @enderror
+                                    @if($imgUrl)
+                                        <div style="margin-top: 0.4rem; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                                            <img src="{{ $imgUrl }}" alt="Gambar opsi {{ $huruf }}" style="max-height: 76px; max-width: 160px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff;">
+                                            <label class="check text-xs" style="color: #b91c1c;">
+                                                <input type="checkbox" name="hapus_opsi_gambar[{{ $huruf }}]" value="1">
+                                                <span>Hapus gambar {{ $huruf }}</span>
+                                            </label>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
 
                     <div class="form-group" id="kotakNilaiOpsi" style="margin-top: 0.5rem;">
@@ -189,7 +214,7 @@
                             <option value="B" {{ strtoupper((string) old('kunci', $soal->kunci)) === 'B' ? 'selected' : '' }}>Pilihan B</option>
                             <option value="C" {{ strtoupper((string) old('kunci', $soal->kunci)) === 'C' ? 'selected' : '' }}>Pilihan C</option>
                             <option value="D" {{ strtoupper((string) old('kunci', $soal->kunci)) === 'D' ? 'selected' : '' }}>Pilihan D</option>
-                            <option value="E" class="khusus-paket" {{ strtoupper((string) old('kunci', $soal->kunci)) === 'E' ? 'selected' : '' }}>Pilihan E</option>
+                            <option value="E" {{ strtoupper((string) old('kunci', $soal->kunci)) === 'E' ? 'selected' : '' }}>Pilihan E</option>
                         </select>
                         @error('kunci') <div class="invalid">{{ $message }}</div> @enderror
                     </div>
@@ -217,9 +242,10 @@
                     </div>
                 </div>
 
-                <div class="form-group khusus-paket" style="margin-top: 1rem;">
+                <div class="form-group" style="margin-top: 1rem;">
                     <label for="pembahasan" class="form-label">Pembahasan / Dasar Hukum (Opsional)</label>
-                    <textarea name="pembahasan" id="pembahasan" rows="3" class="form-control" placeholder="Ditampilkan kepada peserta setelah jadwal ujian berakhir, jika diizinkan.">{{ old('pembahasan', $soal->pembahasan) }}</textarea>
+                    @include('partials.rich-editor', ['target' => 'pembahasan'])
+                    <textarea name="pembahasan" id="pembahasan" rows="3" class="form-control rich-textarea" placeholder="Ditampilkan kepada peserta setelah jadwal ujian berakhir, jika diizinkan.">{{ old('pembahasan', $soal->pembahasan) }}</textarea>
                 </div>
 
                 <!-- Bobot Poin -->
@@ -293,16 +319,35 @@
         document.getElementById('kotakKunci').style.display = berbobot ? 'none' : '';
         document.getElementById('kotakBobot').style.display = berbobot ? 'none' : '';
     }
+    function filterPassages() {
+        const mkId = document.getElementById('mata_kuliah_id')?.value || '';
+        const sel = document.getElementById('passage_id');
+        if (!sel) return;
+        Array.from(sel.options).forEach(opt => {
+            if (!opt.value) return;
+            const match = !mkId || String(opt.dataset.mk) === String(mkId);
+            opt.hidden = !match;
+            if (!match && opt.selected) sel.value = '';
+        });
+        toggleWacanaBaru();
+    }
+    function toggleWacanaBaru() {
+        const hasExisting = Boolean(document.getElementById('passage_id')?.value);
+        const box = document.getElementById('boxWacanaBaru');
+        if (box) box.style.display = hasExisting ? 'none' : '';
+    }
     document.getElementById('mata_kuliah_id').addEventListener('change', () => {
         const skd = document.getElementById('mata_kuliah_id').selectedOptions[0]?.dataset.skd === '1';
         if (skd) document.getElementById('bobot').value = 5;
         aturTampilan(true);
+        filterPassages();
     });
     document.getElementById('subtes').addEventListener('change', function () {
         document.getElementById('per_opsi').checked = this.value === 'TKP';
         aturTampilan();
     });
     aturTampilan(true);
+    filterPassages();
     @if(! $isEdit && ! $errors->any())
         if (document.getElementById('subtes').value === 'TKP') { document.getElementById('per_opsi').checked = true; aturTampilan(); }
     @endif

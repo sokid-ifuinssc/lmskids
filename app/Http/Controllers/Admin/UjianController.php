@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Jawaban;
 use App\Models\Kelas;
 use App\Models\MataKuliah;
+use App\Models\Passage;
 use App\Models\Soal;
 use App\Models\Ujian;
 use App\Models\UjianPeserta;
@@ -166,7 +167,7 @@ class UjianController extends Controller
 
     public function soal(Request $request, Ujian $ujian)
     {
-        $ujian->load(['mataKuliah', 'kelas', 'soal.mataKuliah']);
+        $ujian->load(['mataKuliah', 'kelas', 'soal.mataKuliah', 'soal.passage']);
         $terpasang = $ujian->soal->pluck('id');
 
         // Daftar semua mata kuliah beserta jumlah soal di bank untuk pengelompokan/filter
@@ -176,7 +177,7 @@ class UjianController extends Controller
         // User juga bisa mengganti pilihan jika ingin mengambil dari bank soal MK lain (misal: Cyberculture).
         $selectedMk = $request->get('mk', (string) $ujian->mata_kuliah_id);
 
-        $bankQuery = Soal::with('mataKuliah')
+        $bankQuery = Soal::with(['mataKuliah', 'passage'])
             ->whereNotIn('id', $terpasang)
             ->whereIn('mata_kuliah_id', $selectedMk === 'all' ? $mkList->pluck('id') : [$selectedMk])
             ->when($request->subtes, fn ($q, $v) => $q->where('subtes', $v))
@@ -189,8 +190,10 @@ class UjianController extends Controller
         $targetMkId = ($selectedMk !== 'all') ? $selectedMk : $ujian->mata_kuliah_id;
         $sisaPg = Soal::where('mata_kuliah_id', $targetMkId)->where('tipe', 'pg')->whereNotIn('id', $terpasang)->count();
         $sisaEssay = Soal::where('mata_kuliah_id', $targetMkId)->where('tipe', 'essay')->whereNotIn('id', $terpasang)->count();
+        $passageList = Passage::where('mata_kuliah_id', $ujian->mata_kuliah_id)->latest()->get();
+        $punyaKolomHalaman = Ujian::punyaKolomHalaman();
 
-        return view('admin.ujian.soal', compact('ujian', 'bank', 'mkList', 'selectedMk', 'sisaPg', 'sisaEssay'));
+        return view('admin.ujian.soal', compact('ujian', 'bank', 'mkList', 'selectedMk', 'sisaPg', 'sisaEssay', 'passageList', 'punyaKolomHalaman'));
     }
 
     private function attach(Ujian $ujian, array $ids): int
@@ -281,6 +284,138 @@ class UjianController extends Controller
         return back()->with('success', 'Soal baru disimpan ke bank soal dan ditambahkan ke ujian.');
     }
 
+    /** Simpan perubahan urutan soal dari drag-and-drop atau tombol Naik/Turun. */
+    public function updateUrutanSoal(Request $request, Ujian $ujian)
+    {
+        $data = $request->validate([
+            'order' => 'required|array|min:1',
+            'order.*' => 'integer',
+        ]);
+
+        DB::transaction(function () use ($ujian, $data) {
+            foreach (array_values($data['order']) as $idx => $soalId) {
+                DB::table('ujian_soal')
+                    ->where('ujian_id', $ujian->id)
+                    ->where('soal_id', (int) $soalId)
+                    ->update(['urutan' => $idx + 1]);
+            }
+        });
+
+        return response()->json(['ok' => true, 'message' => 'Urutan soal tersimpan.']);
+    }
+
+    /** Gabung atau pisah soal agar tampil dalam 1 halaman yang sama saat ujian (tidak mengubah aturan CAT ASN). */
+    public function gabungHalaman(Request $request, Ujian $ujian)
+    {
+        if (! Ujian::punyaKolomHalaman()) {
+            return back()->with('error', 'Fitur Gabung Soal 1 Halaman membutuhkan migrasi database. Jalankan "php artisan migrate --force" di server.');
+        }
+
+        $data = $request->validate([
+            'aksi' => ['required', Rule::in(['gabung_rentang', 'gabung_pilih', 'pisah_pilih', 'pisah_semua'])],
+            'dari' => 'nullable|integer|min:1',
+            'sampai' => 'nullable|integer|min:1',
+            'soal_ids' => 'nullable|array',
+            'soal_ids.*' => 'integer',
+        ]);
+
+        $aksi = $data['aksi'];
+
+        if ($aksi === 'pisah_semua') {
+            DB::table('ujian_soal')->where('ujian_id', $ujian->id)->update(['halaman' => null]);
+
+            return back()->with('success', 'Semua grup halaman dipisahkan. Tiap soal kini tampil 1 nomor per halaman.');
+        }
+
+        if ($aksi === 'pisah_pilih') {
+            $ids = array_values(array_unique(array_map('intval', $data['soal_ids'] ?? [])));
+            if (empty($ids)) {
+                return back()->with('error', 'Pilih minimal 1 soal yang ingin dipisah dari grup halaman.');
+            }
+            DB::table('ujian_soal')
+                ->where('ujian_id', $ujian->id)
+                ->whereIn('soal_id', $ids)
+                ->update(['halaman' => null]);
+
+            return back()->with('success', count($ids) . ' soal dilepas dari grup halaman.');
+        }
+
+        $semuaIds = $ujian->soal()->pluck('soal.id')->map(fn ($id) => (int) $id)->values()->all();
+        $nextGrup = ((int) DB::table('ujian_soal')->where('ujian_id', $ujian->id)->max('halaman')) + 1;
+
+        if ($aksi === 'gabung_rentang') {
+            $dari = (int) ($data['dari'] ?? 1);
+            $sampai = (int) ($data['sampai'] ?? $dari);
+            if ($dari > $sampai) {
+                [$dari, $sampai] = [$sampai, $dari];
+            }
+
+            $awalIdx = max(0, $dari - 1);
+            $akhirIdx = min(count($semuaIds) - 1, $sampai - 1);
+            $targetIds = $akhirIdx >= $awalIdx
+                ? array_slice($semuaIds, $awalIdx, ($akhirIdx - $awalIdx) + 1)
+                : [];
+
+            if (count($targetIds) < 2) {
+                return back()->with('error', 'Rentang penggabungan minimal harus mencakup 2 nomor soal.');
+            }
+
+            DB::table('ujian_soal')
+                ->where('ujian_id', $ujian->id)
+                ->whereIn('soal_id', $targetIds)
+                ->update(['halaman' => $nextGrup]);
+
+            return back()->with('success', "Soal No. {$dari} s.d. {$sampai} (" . count($targetIds) . ' soal) berhasil digabung tampil dalam 1 halaman.');
+        }
+
+        // gabung_pilih: rapatkan soal tercentang berdampingan lalu beri grup halaman baru
+        $dipilih = array_values(array_unique(array_map('intval', $data['soal_ids'] ?? [])));
+        $selectedOrdered = array_values(array_filter($semuaIds, fn ($id) => in_array($id, $dipilih, true)));
+
+        if (count($selectedOrdered) < 2) {
+            return back()->with('error', 'Centang minimal 2 soal yang ingin digabung dalam 1 halaman.');
+        }
+
+        $firstPos = null;
+        foreach ($semuaIds as $pos => $id) {
+            if (in_array($id, $selectedOrdered, true)) {
+                $firstPos = $pos;
+                break;
+            }
+        }
+
+        $sebelum = [];
+        $sesudah = [];
+        foreach ($semuaIds as $pos => $id) {
+            if (in_array($id, $selectedOrdered, true)) {
+                continue;
+            }
+            if ($pos < $firstPos) {
+                $sebelum[] = $id;
+            } else {
+                $sesudah[] = $id;
+            }
+        }
+
+        $urutanBaru = array_merge($sebelum, $selectedOrdered, $sesudah);
+
+        DB::transaction(function () use ($ujian, $urutanBaru, $selectedOrdered, $nextGrup) {
+            foreach ($urutanBaru as $idx => $sId) {
+                DB::table('ujian_soal')
+                    ->where('ujian_id', $ujian->id)
+                    ->where('soal_id', $sId)
+                    ->update(['urutan' => $idx + 1]);
+            }
+
+            DB::table('ujian_soal')
+                ->where('ujian_id', $ujian->id)
+                ->whereIn('soal_id', $selectedOrdered)
+                ->update(['halaman' => $nextGrup]);
+        });
+
+        return back()->with('success', count($selectedOrdered) . ' soal terpilih berhasil dirapatkan dan digabung dalam 1 halaman.');
+    }
+
     public function detachSoal(Ujian $ujian, Soal $soal)
     {
         $ujian->soal()->detach($soal->id);
@@ -360,7 +495,7 @@ class UjianController extends Controller
     {
         abort_unless($peserta->ujian_id === $ujian->id, 404);
         $peserta->load(['user.kelas', 'jawaban']);
-        $ujian->load('soal', 'mataKuliah');
+        $ujian->load('soal.passage', 'mataKuliah');
         $jawaban = $peserta->jawaban->keyBy('soal_id');
         $urutan = $peserta->urutan_soal ?: $ujian->soal->pluck('id')->all();
         $soalList = $ujian->soal->sortBy(fn ($s) => array_search($s->id, $urutan))->values();

@@ -36,99 +36,139 @@
     <main style="padding: 1.25rem; width: 100%; flex: 1;">
         <div class="exam-grid" style="display: grid; grid-template-columns: 1fr 320px; gap: 1.25rem; align-items: start;">
 
-            <!-- Left: Question Area -->
-            <div class="card card-accent" style="margin-bottom: 0;">
-                <div class="card-body" style="padding: 1.75rem;">
-                    @foreach($soalList as $idx => $s)
-                        @php
-                            $ans = $jawaban->get($s->id);
-                        @endphp
-                        <div class="soal-panel" id="panel-{{ $idx }}" style="{{ $idx === 0 ? '' : 'display: none;' }}">
-                            <!-- Question Header Meta -->
-                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; padding-bottom: 0.75rem; border-bottom: 1px solid #f1f5f9;">
-                                <div style="display: flex; align-items: center; gap: 0.6rem;">
-                                    <span style="font-size: 1.1rem; font-weight: 800; color: #5f1223;">
-                                        Soal No. {{ $idx + 1 }}
-                                    </span>
-                                    <span style="font-size: 0.85rem; color: #94a3b8;">/ {{ $soalList->count() }}</span>
-                                    <span class="badge {{ $s->isPg() ? 'badge-blue' : 'badge-amber' }}">
-                                        {{ $s->subtes ?: $s->tipe_label }}
-                                    </span>
-                                </div>
-                                <span class="badge" style="background: #f1f5f9; font-weight: 600;">
-                                    Bobot: {{ $s->bobot }} Poin
-                                </span>
-                            </div>
-
-                            <!-- Question Content -->
-                            <div style="font-size: 1.05rem; line-height: 1.65; color: #1e293b; margin-bottom: 1.5rem; font-weight: 500;">
-                                {!! nl2br(e($s->pertanyaan)) !!}
-                                @include('partials.gambar-soal')
-                            </div>
-
-                            @if($s->isPg())
-                                <!-- Pilihan Ganda -->
-                                <div class="options-container">
-                                    @foreach($s->opsi() as $opt => $text)
-                                        @php
-                                            $isChecked = strtoupper((string)$ans) === $opt;
-                                        @endphp
-                                        <label class="opt-label {{ $isChecked ? 'selected' : '' }}" onclick="selectOption({{ $idx }}, {{ $s->id }}, '{{ $opt }}', this)">
-                                            <input type="radio" name="jawaban_{{ $s->id }}" value="{{ $opt }}" {{ $isChecked ? 'checked' : '' }}>
-                                            <div class="opt-circle">{{ $opt }}</div>
-                                            <div style="flex: 1; font-size: 0.95rem; color: #334155; line-height: 1.4;">
-                                                {{ $text }}
-                                            </div>
-                                        </label>
-                                    @endforeach
-                                </div>
-                            @else
-                                <!-- Essay Textarea -->
+            <!-- Left: Question Area (mendukung Gabung Soal 1 Halaman & Wacana Bersama) -->
+            <div style="display: flex; flex-direction: column; gap: 0;">
+                @foreach($halamanList as $pIdx => $hal)
+                    @php
+                        $jmlDiHalaman = count($hal['items']);
+                        $noAwal = $hal['items'][0]['nomor'];
+                        $noAkhir = $hal['items'][$jmlDiHalaman - 1]['nomor'];
+                        $prevPassageId = null;
+                    @endphp
+                    <div class="page-panel" id="page-{{ $pIdx }}" style="{{ $pIdx === 0 ? '' : 'display: none;' }}">
+                        @if($jmlDiHalaman > 1)
+                            <div class="alert" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; margin-bottom: 1rem;">
+                                <i class="ri-pages-line" style="color: #0284c7;"></i>
                                 <div>
-                                    <label class="form-label" style="font-size: 0.86rem; color: #475569; margin-bottom: 0.5rem;">
-                                        Tuliskan jawaban lengkap Anda di bawah ini:
-                                    </label>
-                                    <textarea id="essay_{{ $s->id }}"
-                                              class="form-control"
-                                              rows="7"
-                                              placeholder="Ketikkan jawaban essay Anda di sini..."
-                                              style="font-size: 0.95rem; line-height: 1.6; padding: 1rem;"
-                                              oninput="onEssayInput({{ $idx }}, {{ $s->id }}, this)">{{ $ans }}</textarea>
-                                    <div class="form-hint" style="display: flex; justify-content: space-between;">
-                                        <span>Gunakan penjelasan yang jelas dan lengkap.</span>
-                                        <span id="charCount_{{ $s->id }}">{{ strlen((string)$ans) }} Karakter</span>
+                                    <strong>Halaman {{ $pIdx + 1 }} &mdash; Soal No. {{ $noAwal }} s.d. {{ $noAkhir }}</strong>
+                                    ({{ $jmlDiHalaman }} soal ditampilkan bersamaan dalam satu halaman)
+                                </div>
+                            </div>
+                        @endif
+
+                        @foreach($hal['items'] as $item)
+                            @php
+                                $idx = $item['idx'];
+                                $s = $item['soal'];
+                                $ans = $jawaban->get($s->id);
+                            @endphp
+                            <div class="card card-accent" id="soal-card-{{ $idx }}" style="margin-bottom: {{ $jmlDiHalaman > 1 ? '1rem' : '0' }};">
+                                <div class="card-body" style="padding: 1.5rem 1.75rem;">
+                                    <!-- Question Header Meta -->
+                                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; padding-bottom: 0.7rem; border-bottom: 1px solid #f1f5f9; flex-wrap: wrap; gap: 0.5rem;">
+                                        <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                                            <span style="font-size: 1.08rem; font-weight: 800; color: #5f1223;">
+                                                Soal No. {{ $item['nomor'] }}
+                                            </span>
+                                            <span style="font-size: 0.85rem; color: #94a3b8;">/ {{ $soalList->count() }}</span>
+                                            <span class="badge {{ $s->isPg() ? 'badge-blue' : 'badge-amber' }}">
+                                                {{ $s->subtes ?: $s->tipe_label }}
+                                            </span>
+                                        </div>
+                                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                            <span class="badge" style="background: #f1f5f9; font-weight: 600;">
+                                                Bobot: {{ $s->bobot }} Poin
+                                            </span>
+                                            <button type="button" class="btn btn-sm btn-outline" onclick="tandaiRagu({{ $idx }}, {{ $s->id }})">
+                                                <i class="ri-flag-line"></i> Ragu
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
-                            @endif
 
-                            <!-- Bottom Question Navigation Buttons -->
-                            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid #f1f5f9;">
+                                    @if($s->passage && (int) $s->passage_id !== $prevPassageId)
+                                        <div class="passage-box soal-html">
+                                            {!! \App\Support\HtmlSoal::render($s->passage->content) !!}
+                                        </div>
+                                        @php $prevPassageId = (int) $s->passage_id; @endphp
+                                    @endif
+
+                                    <!-- Question Content -->
+                                    <div class="soal-html" style="font-size: 1.05rem; line-height: 1.65; color: #1e293b; margin-bottom: 1.35rem; font-weight: 500;">
+                                        {!! \App\Support\HtmlSoal::render($s->pertanyaan) !!}
+                                        @include('partials.gambar-soal')
+                                    </div>
+
+                                    @if($s->isPg())
+                                        <!-- Pilihan Ganda -->
+                                        <div class="options-container">
+                                            @foreach($s->opsi() as $opt => $text)
+                                                @php
+                                                    $isChecked = strtoupper((string)$ans) === $opt;
+                                                    $optImg = $s->gambarOpsiUrl($opt);
+                                                @endphp
+                                                <label class="opt-label {{ $isChecked ? 'selected' : '' }}" onclick="selectOption({{ $idx }}, {{ $s->id }}, '{{ $opt }}', this)">
+                                                    <input type="radio" name="jawaban_{{ $s->id }}" value="{{ $opt }}" {{ $isChecked ? 'checked' : '' }}>
+                                                    <div class="opt-circle">{{ $opt }}</div>
+                                                    <div class="soal-html" style="flex: 1; font-size: 0.95rem; color: #334155; line-height: 1.45;">
+                                                        @if(trim((string) $text) !== '')
+                                                            {!! \App\Support\HtmlSoal::render($text) !!}
+                                                        @endif
+                                                        @if($optImg)
+                                                            <div style="margin-top: {{ trim((string) $text) !== '' ? '0.45rem' : '0' }};">
+                                                                <img src="{{ $optImg }}" alt="Pilihan {{ $opt }}" style="max-width: 100%; max-height: 220px; height: auto; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff;">
+                                                            </div>
+                                                        @endif
+                                                    </div>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        <!-- Essay Textarea -->
+                                        <div>
+                                            <label class="form-label" style="font-size: 0.86rem; color: #475569; margin-bottom: 0.5rem;">
+                                                Tuliskan jawaban lengkap Anda di bawah ini:
+                                            </label>
+                                            <textarea id="essay_{{ $s->id }}"
+                                                      class="form-control"
+                                                      rows="7"
+                                                      placeholder="Ketikkan jawaban essay Anda di sini..."
+                                                      style="font-size: 0.95rem; line-height: 1.6; padding: 1rem;"
+                                                      oninput="onEssayInput({{ $idx }}, {{ $s->id }}, this)">{{ $ans }}</textarea>
+                                            <div class="form-hint" style="display: flex; justify-content: space-between;">
+                                                <span>Gunakan penjelasan yang jelas dan lengkap.</span>
+                                                <span id="charCount_{{ $s->id }}">{{ strlen((string)$ans) }} Karakter</span>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+
+                        <!-- Bottom Page Navigation Buttons -->
+                        <div class="card" style="margin-top: 0.9rem; margin-bottom: 0;">
+                            <div class="card-body" style="padding: 0.85rem 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
                                 <div>
-                                    @if($idx > 0)
-                                        <button type="button" class="btn btn-outline" onclick="goToQuestion({{ $idx - 1 }})">
-                                            <i class="ri-arrow-left-line"></i> Soal Sebelumnya
+                                    @if($pIdx > 0)
+                                        <button type="button" class="btn btn-outline" onclick="goToPage({{ $pIdx - 1 }})">
+                                            <i class="ri-arrow-left-line"></i> {{ $jmlDiHalaman > 1 ? 'Halaman Sebelumnya' : 'Soal Sebelumnya' }}
                                         </button>
                                     @endif
                                 </div>
-
                                 <div style="display: flex; gap: 0.5rem;">
-                                    <button type="button" class="btn btn-outline" onclick="tandaiRagu({{ $idx }}, {{ $s->id }})">
-                                        <i class="ri-flag-line"></i> Ragu-ragu
-                                    </button>
-                                    @if($idx < $soalList->count() - 1)
-                                        <button type="button" class="btn btn-primary" onclick="goToQuestion({{ $idx + 1 }})">
-                                            Soal Berikutnya <i class="ri-arrow-right-line"></i>
+                                    @if($pIdx < count($halamanList) - 1)
+                                        <button type="button" class="btn btn-primary" onclick="goToPage({{ $pIdx + 1 }})">
+                                            {{ $jmlDiHalaman > 1 ? 'Halaman Berikutnya' : 'Soal Berikutnya' }} <i class="ri-arrow-right-line"></i>
                                         </button>
                                     @else
                                         <button type="button" class="btn btn-primary" style="background: #10b981; border-color: #10b981;" onclick="openFinishModal()">
-                                            <i class="ri-check-line"></i> Selesai & Kirim Ujian
+                                            <i class="ri-check-line"></i> Selesai &amp; Kirim Ujian
                                         </button>
                                     @endif
                                 </div>
                             </div>
                         </div>
-                    @endforeach
-                </div>
+                    </div>
+                @endforeach
             </div>
 
             <!-- Right: Question Palette & Violation Status -->
@@ -272,30 +312,48 @@
 <script>
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     const totalSoal = {{ $soalList->count() }};
+    const totalPages = {{ count($halamanList) }};
+    const soalKeHalaman = @json($soalKeHalaman);
+    let currentPage = 0;
     let currentIdx = 0;
     let sisaDetik = {{ $attempt->sisaDetik() }};
     const maxPelanggaran = {{ $ujian->max_pelanggaran }};
     let pelanggaranCount = {{ $attempt->pelanggaran }};
     let essayDebounceTimer = null;
 
-    // 1. Navigation Between Questions
+    // 1. Navigation Between Pages & Questions (supports grouped pages)
+    function goToPage(pageIdx, scrollTop = true) {
+        if (pageIdx < 0 || pageIdx >= totalPages) return;
+        const curPageEl = document.getElementById(`page-${currentPage}`);
+        if (curPageEl) curPageEl.style.display = 'none';
+        currentPage = pageIdx;
+        const nextPageEl = document.getElementById(`page-${currentPage}`);
+        if (nextPageEl) nextPageEl.style.display = 'block';
+        if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function goToQuestion(idx) {
         if (idx < 0 || idx >= totalSoal) return;
 
-        // Hide current
-        const curPanel = document.getElementById(`panel-${currentIdx}`);
+        const targetPage = soalKeHalaman[idx] ?? idx;
         const curBtn = document.getElementById(`nav-btn-${currentIdx}`);
-        if (curPanel) curPanel.style.display = 'none';
         if (curBtn) curBtn.classList.remove('active');
 
-        // Show target
         currentIdx = idx;
-        const nextPanel = document.getElementById(`panel-${currentIdx}`);
         const nextBtn = document.getElementById(`nav-btn-${currentIdx}`);
-        if (nextPanel) nextPanel.style.display = 'block';
         if (nextBtn) nextBtn.classList.add('active');
 
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        const pageChanged = targetPage !== currentPage;
+        goToPage(targetPage, false);
+
+        const card = document.getElementById(`soal-card-${idx}`);
+        if (card && !pageChanged) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (card) {
+            setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
     }
 
     // 2. Option Selection (Multiple Choice)

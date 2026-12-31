@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 class Ujian extends Model
 {
@@ -51,11 +52,34 @@ class Ujian extends Model
         return $this->belongsToMany(User::class, 'ujian_user');
     }
 
+    private static ?bool $cachePunyaKolomHalaman = null;
+
+    public static function punyaKolomHalaman(): bool
+    {
+        if (self::$cachePunyaKolomHalaman !== null) {
+            return self::$cachePunyaKolomHalaman;
+        }
+
+        try {
+            return self::$cachePunyaKolomHalaman = Schema::hasColumn('ujian_soal', 'halaman');
+        } catch (\Throwable) {
+            return self::$cachePunyaKolomHalaman = false;
+        }
+    }
+
+    public static function resetCacheKolomHalaman(): void
+    {
+        self::$cachePunyaKolomHalaman = null;
+    }
+
     public function soal(): BelongsToMany
     {
+        $pivotCols = self::punyaKolomHalaman() ? ['urutan', 'halaman'] : ['urutan'];
+
         return $this->belongsToMany(Soal::class, 'ujian_soal')
-            ->withPivot('urutan')
-            ->orderBy('ujian_soal.urutan');
+            ->withPivot($pivotCols)
+            ->orderBy('ujian_soal.urutan')
+            ->orderBy('ujian_soal.id');
     }
 
     public function peserta(): HasMany
@@ -91,18 +115,92 @@ class Ujian extends Model
         return $i === false ? 999 : $i;
     }
 
-    /** Urutan soal untuk satu peserta: diacak, tetapi tes paket tetap berkelompok per subtes. */
+    /** Urutan soal untuk satu peserta:
+     * - Tes CAT ASN / SKD: tetap mengikuti aturan lama (diacak, lalu dikelompokkan per subtes).
+     * - Non-CAT ASN: bila diacak, blok soal yang digabung 1 halaman tetap berdampingan.
+     */
     public function susunUrutanSoal(): array
     {
         $soal = $this->soal()->get(['soal.id', 'soal.subtes']);
-        if ($this->acak_soal) {
-            $soal = $soal->shuffle();
+
+        if ($this->isCpns()) {
+            if ($this->acak_soal) {
+                $soal = $soal->shuffle();
+            }
+
+            return $soal->sortBy(fn ($s) => $this->posisiSubtes($s->subtes))
+                ->pluck('id')->values()->all();
         }
+
         if ($this->isPaket()) {
-            $soal = $soal->sortBy(fn ($s) => $this->posisiSubtes($s->subtes));
+            if ($this->acak_soal) {
+                $ids = self::acakDenganGrupHalaman($soal);
+                $map = $soal->keyBy('id');
+                $soal = collect($ids)->map(fn ($id) => $map->get($id))->filter()->values();
+            }
+
+            return $soal->sortBy(fn ($s) => $this->posisiSubtes($s->subtes))
+                ->pluck('id')->values()->all();
+        }
+
+        if ($this->acak_soal) {
+            return self::acakDenganGrupHalaman($soal);
         }
 
         return $soal->pluck('id')->values()->all();
+    }
+
+    /** Kelompokkan soal ke halaman tampilan (soal dengan nomor `halaman` sama secara berurutan tampil 1 halaman). */
+    public static function kelompokkanHalaman(Collection $soalList): array
+    {
+        $pages = [];
+        $map = [];
+        $punyaKolom = self::punyaKolomHalaman();
+        $grupSebelumnya = null;
+
+        foreach ($soalList->values() as $idx => $s) {
+            $grup = $punyaKolom ? ($s->pivot?->halaman ?? null) : null;
+            $grupId = $grup !== null ? (int) $grup : null;
+
+            $gabungKeSebelumnya = $grupId !== null
+                && $grupSebelumnya !== null
+                && $grupId === $grupSebelumnya
+                && ! empty($pages);
+
+            if (! $gabungKeSebelumnya) {
+                $pages[] = ['grup' => $grupId, 'items' => []];
+            }
+
+            $pageIdx = count($pages) - 1;
+            $pages[$pageIdx]['items'][] = [
+                'idx' => $idx,
+                'nomor' => $idx + 1,
+                'soal' => $s,
+            ];
+            $map[$idx] = $pageIdx;
+            $grupSebelumnya = $grupId;
+        }
+
+        return [
+            'halaman' => $pages,
+            'soal_ke_halaman' => $map,
+        ];
+    }
+
+    /** Acak urutan antar blok halaman sehingga soal yang digabung 1 halaman tetap berdampingan. */
+    public static function acakDenganGrupHalaman(Collection $soalList): array
+    {
+        $halaman = self::kelompokkanHalaman($soalList)['halaman'];
+        shuffle($halaman);
+
+        $ids = [];
+        foreach ($halaman as $blok) {
+            foreach ($blok['items'] as $it) {
+                $ids[] = (int) $it['soal']->id;
+            }
+        }
+
+        return $ids;
     }
 
     /** Perbandingan jumlah soal terpasang dengan aturan paket. */

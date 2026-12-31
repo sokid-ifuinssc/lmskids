@@ -91,9 +91,12 @@
                     </div>
 
                     <div class="card-body">
+                        @if($s->passage)
+                            <div class="passage-box soal-html">{!! \App\Support\HtmlSoal::render($s->passage->content) !!}</div>
+                        @endif
                         <!-- Pertanyaan -->
-                        <div style="font-size: 0.95rem; font-weight: 600; color: #1e293b; margin-bottom: 1rem; line-height: 1.5;">
-                            {!! nl2br(e($s->pertanyaan)) !!}
+                        <div class="soal-html" style="font-size: 0.95rem; font-weight: 600; color: #1e293b; margin-bottom: 1rem; line-height: 1.5;">
+                            {!! \App\Support\HtmlSoal::render($s->pertanyaan) !!}
                             @include('partials.gambar-soal')
                         </div>
 
@@ -118,10 +121,14 @@
                                             $bg = '#fee2e2'; $border = '#fca5a5'; $icon = '❌ Pilihan Mahasiswa (Salah)';
                                         }
                                     @endphp
+                                    @php $optImg = $s->gambarOpsiUrl($opt); @endphp
                                     <div style="padding: 0.6rem 0.8rem; border-radius: 8px; border: 1px solid {{ $border }}; background: {{ $bg }}; font-size: 0.86rem;">
-                                        <div style="font-weight: 600; margin-bottom: 0.2rem;">
-                                            {{ $opt }}. {{ $txt }}
+                                        <div class="soal-html" style="font-weight: 600; margin-bottom: 0.2rem;">
+                                            {{ $opt }}. @if(trim((string) $txt) !== '') {!! \App\Support\HtmlSoal::render($txt) !!} @endif
                                         </div>
+                                        @if($optImg)
+                                            <div style="margin: 0.25rem 0 0.3rem;"><img src="{{ $optImg }}" alt="Pilihan {{ $opt }}" style="max-height: 110px; max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff;"></div>
+                                        @endif
                                         @if($icon)
                                             <div class="text-xs" style="font-weight: 600;">{{ $icon }}</div>
                                         @endif

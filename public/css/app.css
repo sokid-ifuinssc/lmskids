@@ -606,3 +606,110 @@ dialog.modal[open] { animation: pop .18s ease; }
     .main { margin: 0; }
     .card { box-shadow: none; border: 0; }
 }
+
+/* ================= Rich Text Toolbar & Konten Soal (ala Hilal Smart) ================= */
+.rich-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.35rem 0.5rem;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+}
+.rich-toolbar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 0.35rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    color: #334155;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: background .12s, border-color .12s, color .12s;
+}
+.rich-toolbar button:hover,
+.rich-toolbar button.active {
+    background: #e0f2fe;
+    border-color: #38bdf8;
+    color: #0369a1;
+}
+.rich-sep {
+    width: 1px;
+    height: 18px;
+    background: #cbd5e1;
+    margin: 0 0.15rem;
+}
+.rich-textarea {
+    border-top-left-radius: 0 !important;
+    border-top-right-radius: 0 !important;
+}
+.rich-preview {
+    display: none;
+    margin-top: 0.4rem;
+    padding: 0.75rem 0.9rem;
+    border: 1px dashed #93c5fd;
+    border-radius: 8px;
+    background: #f8fafc;
+    font-size: 0.92rem;
+}
+.soal-html table {
+    border-collapse: collapse;
+    margin: 0.5rem 0;
+    max-width: 100%;
+    overflow-x: auto;
+    font-size: 0.9em;
+}
+.soal-html th,
+.soal-html td {
+    border: 1px solid #cbd5e1;
+    padding: 0.35rem 0.6rem;
+    text-align: left;
+}
+.soal-html th {
+    background: #f1f5f9;
+    font-weight: 700;
+}
+.soal-html ul,
+.soal-html ol {
+    margin: 0.4rem 0 0.4rem 1.35rem;
+}
+.soal-html [dir="rtl"] {
+    font-size: 1.15em;
+    line-height: 1.9;
+}
+.passage-box {
+    background: #f8fafc;
+    border-left: 4px solid #0284c7;
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 1rem;
+    font-size: 0.95rem;
+    line-height: 1.65;
+    color: #1e293b;
+}
+.drag-handle {
+    cursor: grab;
+    color: #94a3b8;
+    font-size: 1.15rem;
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+.drag-handle:hover { color: #0284c7; }
+.drag-handle:active { cursor: grabbing; }
+.soal-item-drag.dragging {
+    opacity: 0.5;
+    background: #eff6ff !important;
+    border-color: #38bdf8 !important;
+}
+.soal-item-drag.drag-over {
+    border-top: 3px solid #0284c7 !important;
+}

@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Kelola Soal: ' . $ujian->judul)
 @section('page-title')
@@ -60,39 +60,101 @@
     <div class="grid grid-2" style="align-items: start;">
         <!-- Left Column: Soal yang Sudah Terpasang -->
         <div class="card card-accent">
-            <div class="card-header">
-                <h2>
-                    <i class="ri-checkbox-multiple-line" style="color: #10b981;"></i>
-                    <span>Soal Terpasang ({{ $ujian->soal->count() }})</span>
-                </h2>
+            <div class="card-header" style="flex-direction: column; align-items: stretch; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                    <h2>
+                        <i class="ri-checkbox-multiple-line" style="color: #10b981;"></i>
+                        <span>Soal Terpasang ({{ $ujian->soal->count() }})</span>
+                    </h2>
+                    @if($ujian->soal->count() > 0)
+                        <form action="{{ route('admin.ujian.soal.detach-all', $ujian) }}" method="POST" onsubmit="return confirm('Kosongkan semua soal dari ujian ini?')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-sm btn-ghost text-red" style="font-size: 0.76rem;">
+                                <i class="ri-delete-bin-line"></i> Kosongkan
+                            </button>
+                        </form>
+                    @endif
+                </div>
+
                 @if($ujian->soal->count() > 0)
-                    <form action="{{ route('admin.ujian.soal.detach-all', $ujian) }}" method="POST" onsubmit="return confirm('Kosongkan semua soal dari ujian ini?')">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="btn btn-sm btn-ghost text-red" style="font-size: 0.76rem;">
-                            <i class="ri-delete-bin-line"></i> Kosongkan
-                        </button>
-                    </form>
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.6rem 0.75rem; display: flex; flex-direction: column; gap: 0.45rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem; font-size: 0.76rem;">
+                            <span class="text-muted"><i class="ri-draggable" style="color: #0284c7;"></i> Tarik soal atau klik <strong>&uarr;/&darr;</strong> untuk mengatur urutan.</span>
+                            <span id="statusUrutanSoal" style="font-weight: 600;"></span>
+                        </div>
+                        @if(($punyaKolomHalaman ?? false) && $ujian->soal->count() >= 2)
+                            @php
+                                $adaGrupHalaman = $ujian->soal->contains(fn ($s) => ! empty($s->pivot?->halaman));
+                            @endphp
+                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; padding-top: 0.45rem; border-top: 1px dashed #cbd5e1;">
+                                <form action="{{ route('admin.ujian.soal.gabung-halaman', $ujian) }}" method="POST" style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+                                    @csrf @method('PUT')
+                                    <input type="hidden" name="aksi" value="gabung_rentang">
+                                    <span style="font-size: 0.75rem; font-weight: 700; color: #334155;">Gabung 1 Halaman:</span>
+                                    <span class="text-xs text-muted">No.</span>
+                                    <input type="number" name="dari" class="form-control" value="1" min="1" max="{{ $ujian->soal->count() }}" style="width: 56px; min-height: 28px; padding: 0.15rem 0.35rem; font-size: 0.78rem;" required>
+                                    <span class="text-xs text-muted">s.d.</span>
+                                    <input type="number" name="sampai" class="form-control" value="{{ min(5, $ujian->soal->count()) }}" min="1" max="{{ $ujian->soal->count() }}" style="width: 56px; min-height: 28px; padding: 0.15rem 0.35rem; font-size: 0.78rem;" required>
+                                    <button type="submit" class="btn btn-soft btn-sm" style="min-height: 28px; padding: 0.15rem 0.55rem; font-size: 0.75rem;">
+                                        <i class="ri-pages-line"></i> Gabung
+                                    </button>
+                                </form>
+
+                                <form id="formGabungTercentang" action="{{ route('admin.ujian.soal.gabung-halaman', $ujian) }}" method="POST" style="display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap;">
+                                    @csrf @method('PUT')
+                                    <input type="hidden" name="aksi" id="aksiGabungInput" value="gabung_pilih">
+                                    <div id="hiddenGabungIds"></div>
+                                    <button type="button" class="btn btn-outline btn-sm" style="min-height: 28px; padding: 0.15rem 0.5rem; font-size: 0.74rem;" onclick="kirimAksiGabungTercentang('gabung_pilih')">
+                                        Gabung Tercentang
+                                    </button>
+                                    <button type="button" class="btn btn-ghost btn-sm" style="min-height: 28px; padding: 0.15rem 0.5rem; font-size: 0.74rem;" onclick="kirimAksiGabungTercentang('pisah_pilih')">
+                                        Pisah
+                                    </button>
+                                    @if($adaGrupHalaman)
+                                        <button type="button" class="btn btn-ghost btn-sm text-red" style="min-height: 28px; padding: 0.15rem 0.5rem; font-size: 0.74rem;" onclick="kirimAksiGabungSemuaPisah()">
+                                            Pisah Semua
+                                        </button>
+                                    @endif
+                                </form>
+                            </div>
+                        @endif
+                    </div>
                 @endif
             </div>
 
-            <div class="card-body" style="padding: 1rem;">
+            <div class="card-body" id="daftarSoalTerpasang" data-urutan-url="{{ route('admin.ujian.soal.urutan', $ujian) }}" style="padding: 1rem;">
                 @forelse($ujian->soal as $idx => $s)
-                    <div style="padding: 0.9rem; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; margin-bottom: 0.75rem;">
+                    <div class="soal-item-drag" draggable="true" data-soal-id="{{ $s->id }}" style="padding: 0.9rem; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; margin-bottom: 0.75rem;">
                         <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;">
-                            <div style="display: flex; gap: 0.6rem;">
-                                <span style="font-weight: 700; color: #475569; font-size: 0.9rem;">#{{ $idx + 1 }}</span>
-                                <div>
-                                    <div style="font-size: 0.88rem; font-weight: 600; color: #1e293b; margin-bottom: 0.35rem;">
-                                        {!! nl2br(e($s->pertanyaan)) !!}
+                            <div style="display: flex; gap: 0.5rem; flex: 1; min-width: 0;">
+                                <span class="drag-handle" title="Tarik ke atas atau ke bawah"><i class="ri-draggable"></i></span>
+                                @if(($punyaKolomHalaman ?? false) && $ujian->soal->count() >= 2)
+                                    <input type="checkbox" class="gabung-check" value="{{ $s->id }}" style="margin-top: 4px; flex-shrink: 0;" title="Pilih untuk gabung/pisah 1 halaman">
+                                @endif
+                                <span class="q-num-label" style="font-weight: 700; color: #475569; font-size: 0.9rem; flex-shrink: 0;">#{{ $idx + 1 }}</span>
+                                <div style="flex: 1; min-width: 0;">
+                                    @if($s->passage)
+                                        <div class="text-xs" style="color: #0369a1; font-weight: 600; margin-bottom: 0.25rem;">
+                                            <i class="ri-article-line"></i> Bacaan #{{ $s->passage_id }}: {{ Str::limit($s->passage->cuplikan, 70) }}
+                                        </div>
+                                    @endif
+                                    <div class="soal-html" style="font-size: 0.88rem; font-weight: 600; color: #1e293b; margin-bottom: 0.35rem;">
+                                        {!! \App\Support\HtmlSoal::render($s->pertanyaan) !!}
                                         @include('partials.gambar-soal')
                                     </div>
 
                                     @if($s->isPg())
                                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; font-size: 0.8rem; margin: 0.5rem 0;">
                                             @foreach($s->opsi() as $opt => $txt)
-                                                <div style="padding: 0.25rem 0.5rem; border-radius: 6px; {{ strtoupper($s->kunci) === $opt ? 'background: #dcfce7; color: #166534; font-weight: 600;' : 'background: #fff; color: #475569;' }}">
-                                                    <strong>{{ $opt }}.</strong> {{ $txt }}{{ $s->isBerbobot() ? ' (nilai ' . $s->bobot_opsi[$opt] . ')' : '' }}
+                                                @php $optImg = $s->gambarOpsiUrl($opt); @endphp
+                                                <div style="padding: 0.3rem 0.5rem; border-radius: 6px; {{ strtoupper((string) $s->kunci) === $opt ? 'background: #dcfce7; color: #166534; font-weight: 600;' : 'background: #fff; color: #475569;' }}">
+                                                    <strong>{{ $opt }}.</strong>
+                                                    @if(trim((string) $txt) !== '') {!! \App\Support\HtmlSoal::render($txt) !!} @endif
+                                                    {{ $s->isBerbobot() ? ' (nilai ' . $s->bobot_opsi[$opt] . ')' : '' }}
+                                                    @if($optImg)
+                                                        <div style="margin-top: 0.25rem;"><img src="{{ $optImg }}" alt="Opsi {{ $opt }}" style="max-height: 68px; max-width: 100%; border-radius: 5px; border: 1px solid #cbd5e1; background: #fff;"></div>
+                                                    @endif
                                                 </div>
                                             @endforeach
                                         </div>
@@ -102,23 +164,32 @@
                                         </div>
                                     @endif
 
-                                    <div style="display: flex; gap: 0.4rem; align-items: center; margin-top: 0.35rem;">
+                                    <div style="display: flex; gap: 0.35rem; align-items: center; margin-top: 0.35rem; flex-wrap: wrap;">
                                         <span class="badge {{ $s->isPg() ? 'badge-blue' : 'badge-amber' }}">
                                             {{ $s->tipe_label }}
                                         </span>
                                         <span class="badge" style="background: #e2e8f0;">Bobot: {{ $s->bobot }}</span>
                                         @if($s->subtes)<span class="badge badge-green">{{ $s->subtes }}</span>@endif
+                                        @if(($punyaKolomHalaman ?? false) && ! empty($s->pivot?->halaman))
+                                            <span class="badge badge-blue"><i class="ri-pages-line"></i> Gabung Halaman #{{ $s->pivot->halaman }}</span>
+                                        @endif
+                                        @if($s->video_url)<span class="badge badge-red"><i class="ri-youtube-line"></i> Video</span>@endif
                                     </div>
                                 </div>
                             </div>
 
-                            <form action="{{ route('admin.ujian.soal.detach', [$ujian, $s]) }}" method="POST" onsubmit="return confirm('Lepas soal ini dari ujian?')">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn-icon danger" title="Lepas Soal">
-                                    <i class="ri-close-line"></i>
-                                </button>
-                            </form>
+                            <div class="actions" style="flex-shrink: 0;">
+                                <button type="button" class="btn-icon btn-naik" onclick="geserSoal(this, -1)" title="Geser ke atas"><i class="ri-arrow-up-s-line"></i></button>
+                                <button type="button" class="btn-icon btn-turun" onclick="geserSoal(this, 1)" title="Geser ke bawah"><i class="ri-arrow-down-s-line"></i></button>
+                                <a href="{{ route('admin.soal.edit', $s) }}" class="btn-icon" title="Edit Soal"><i class="ri-edit-line" style="color: #ea580c;"></i></a>
+                                <form action="{{ route('admin.ujian.soal.detach', [$ujian, $s]) }}" method="POST" onsubmit="return confirm('Lepas soal ini dari ujian?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn-icon danger" title="Lepas Soal">
+                                        <i class="ri-close-line"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 @empty
@@ -226,9 +297,9 @@
                                     <input type="checkbox" name="ids[]" value="{{ $b->id }}" class="bank-check-item" style="margin-top: 3px;" onchange="updateAttachCount()">
                                     <div style="flex: 1; min-width: 0;">
                                         <div style="font-size: 0.84rem; color: #1e293b; margin-bottom: 0.35rem; line-height: 1.45;">
-                                            {{ Str::limit($b->pertanyaan, 120) }}
+                                            {{ \App\Support\HtmlSoal::ringkas($b->pertanyaan, 120) }}
                                         </div>
-                                        <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                                        <div style="display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
                                             <span class="badge" style="background: #e8f3ec; color: #275e43; border: 1px solid #cfe6d8; font-size: 0.68rem; font-weight: 600;">
                                                 <i class="ri-book-mark-line"></i> {{ $b->mataKuliah->nama ?? '-' }}
                                             </span>
@@ -236,6 +307,9 @@
                                                 {{ $b->tipe_label }}
                                             </span>
                                             @if($b->subtes)<span class="badge badge-green" style="font-size: 0.68rem;">{{ $b->subtes }}</span>@endif
+                                            @if($b->passage_id)<span class="badge badge-blue" style="font-size: 0.66rem;"><i class="ri-article-line"></i> Wacana #{{ $b->passage_id }}</span>@endif
+                                            @if($b->gambar || $b->hasGambarOpsi())<span class="badge badge-green" style="font-size: 0.66rem;"><i class="ri-image-line"></i> Gambar</span>@endif
+                                            @if($b->video_url)<span class="badge badge-red" style="font-size: 0.66rem;"><i class="ri-youtube-line"></i> Video</span>@endif
                                             <span class="text-xs text-muted">Bobot: {{ $b->bobot }}</span>
                                         </div>
                                     </div>
@@ -336,7 +410,7 @@
             <h3><i class="ri-add-circle-line" style="color: #10b981;"></i> Input Soal Baru untuk Ujian Ini</h3>
             <button type="button" class="btn-icon" onclick="this.closest('dialog').close()">&times;</button>
         </div>
-        <form action="{{ route('admin.ujian.soal.baru', $ujian) }}" method="POST">
+        <form action="{{ route('admin.ujian.soal.baru', $ujian) }}" method="POST" enctype="multipart/form-data">
             @csrf
             <div class="modal-body">
                 <div style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">
@@ -348,7 +422,7 @@
                     <div class="seg">
                         <label>
                             <input type="radio" name="tipe" value="pg" checked onchange="toggleTipeSoal(this.value)">
-                            <span>Pilihan Ganda (4 Opsi)</span>
+                            <span>Pilihan Ganda</span>
                         </label>
                         <label>
                             <input type="radio" name="tipe" value="essay" onchange="toggleTipeSoal(this.value)">
@@ -357,40 +431,54 @@
                     </div>
                 </div>
 
+                <div class="form-group" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.7rem 0.85rem;">
+                    <label class="form-label" for="modal_passage_id"><i class="ri-article-line" style="color: #0284c7;"></i> Bacaan / Wacana Bersama (Opsional)</label>
+                    <select name="passage_id" id="modal_passage_id" class="form-select" style="margin-bottom: 0.45rem;" onchange="document.getElementById('modal_wacana_baru').style.display = this.value ? 'none' : ''">
+                        <option value="">-- Tanpa bacaan / ketik bacaan baru --</option>
+                        @foreach($passageList ?? [] as $p)
+                            <option value="{{ $p->id }}">[Bacaan #{{ $p->id }}] {{ $p->cuplikan }}</option>
+                        @endforeach
+                    </select>
+                    <textarea name="wacana_baru" id="modal_wacana_baru" class="form-control" rows="2" placeholder="Teks bacaan baru (otomatis dapat dipakai ulang)..."></textarea>
+                </div>
+
                 <div class="form-group">
                     <label for="pertanyaan" class="form-label">Isi Pertanyaan <span class="req">*</span></label>
-                    <textarea name="pertanyaan" id="pertanyaan" class="form-control" rows="3" placeholder="Tuliskan pertanyaan soal..." required></textarea>
+                    @include('partials.rich-editor', ['target' => 'pertanyaan'])
+                    <textarea name="pertanyaan" id="pertanyaan" class="form-control rich-textarea" rows="3" placeholder="Tuliskan pertanyaan soal..." required></textarea>
+                </div>
+
+                <div class="grid grid-2" style="gap: 0.75rem; margin-bottom: 0.75rem;">
+                    <div class="form-group mb-0">
+                        <label class="form-label">Gambar Soal (Opsional)</label>
+                        <input type="file" name="gambar_baru" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="form-label">Link Video YouTube (Opsional)</label>
+                        <input type="url" name="video_url" class="form-control" placeholder="https://www.youtube.com/watch?v=...">
+                    </div>
                 </div>
 
                 <!-- Opsi PG -->
                 <div id="pgContainer">
                     <div class="grid grid-2" style="gap: 0.75rem;">
+                        @foreach(['A', 'B', 'C', 'D', 'E'] as $huruf)
+                            <div class="form-group mb-2" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.55rem 0.7rem;">
+                                <label class="form-label">Pilihan {{ $huruf }}{{ $huruf === 'E' ? ' (Opsional)' : '' }}</label>
+                                <input type="text" name="opsi_{{ strtolower($huruf) }}" class="form-control" placeholder="Teks pilihan {{ $huruf }} (atau kosongkan jika pakai gambar)">
+                                <input type="file" name="opsi_gambar_baru[{{ $huruf }}]" class="form-control" style="margin-top: 0.35rem; font-size: 0.76rem; padding: 0.3rem 0.5rem;" accept="image/jpeg,image/png,image/webp,image/gif" title="Upload gambar pilihan {{ $huruf }}">
+                            </div>
+                        @endforeach
                         <div class="form-group mb-2">
-                            <label class="form-label">Pilihan A</label>
-                            <input type="text" name="opsi_a" class="form-control" placeholder="Pilihan jawaban A">
+                            <label class="form-label">Kunci Jawaban Benar <span class="req">*</span></label>
+                            <select name="kunci" class="form-select">
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                                <option value="D">D</option>
+                                <option value="E">E</option>
+                            </select>
                         </div>
-                        <div class="form-group mb-2">
-                            <label class="form-label">Pilihan B</label>
-                            <input type="text" name="opsi_b" class="form-control" placeholder="Pilihan jawaban B">
-                        </div>
-                        <div class="form-group mb-2">
-                            <label class="form-label">Pilihan C</label>
-                            <input type="text" name="opsi_c" class="form-control" placeholder="Pilihan jawaban C">
-                        </div>
-                        <div class="form-group mb-2">
-                            <label class="form-label">Pilihan D</label>
-                            <input type="text" name="opsi_d" class="form-control" placeholder="Pilihan jawaban D">
-                        </div>
-                    </div>
-
-                    <div class="form-group" style="margin-top: 0.5rem;">
-                        <label class="form-label">Kunci Jawaban Benar <span class="req">*</span></label>
-                        <select name="kunci" class="form-select" style="max-width: 200px;">
-                            <option value="A">A</option>
-                            <option value="B">B</option>
-                            <option value="C">C</option>
-                            <option value="D">D</option>
-                        </select>
                     </div>
                 </div>
 
@@ -451,6 +539,144 @@
         }
 
         // Jalankan saat pertama kali dibuka untuk sync tombol submit
-        document.addEventListener('DOMContentLoaded', updateAttachCount);
+        document.addEventListener('DOMContentLoaded', () => {
+            updateAttachCount();
+            perbaruiNomorVisualSoal();
+        });
+
+        function perbaruiNomorVisualSoal() {
+            const list = document.getElementById('daftarSoalTerpasang');
+            if (!list) return;
+            const items = list.querySelectorAll('.soal-item-drag');
+            items.forEach((el, idx) => {
+                const num = el.querySelector('.q-num-label');
+                if (num) num.textContent = '#' + (idx + 1);
+                const btnUp = el.querySelector('.btn-naik');
+                const btnDown = el.querySelector('.btn-turun');
+                if (btnUp) btnUp.disabled = idx === 0;
+                if (btnDown) btnDown.disabled = idx === items.length - 1;
+            });
+        }
+
+        async function simpanUrutanSoalOtomatis() {
+            const list = document.getElementById('daftarSoalTerpasang');
+            const statusEl = document.getElementById('statusUrutanSoal');
+            if (!list) return;
+            const url = list.dataset.urutanUrl;
+            const order = Array.from(list.querySelectorAll('.soal-item-drag')).map(el => Number(el.dataset.soalId));
+            if (!url || !order.length) return;
+
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            if (statusEl) {
+                statusEl.style.color = '#0284c7';
+                statusEl.textContent = 'Menyimpan urutan...';
+            }
+            try {
+                const res = await fetch(url, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                    body: JSON.stringify({ order }),
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok && d.ok) {
+                    if (statusEl) {
+                        statusEl.style.color = '#15803d';
+                        statusEl.innerHTML = '<i class="ri-checkbox-circle-line"></i> Urutan tersimpan';
+                    }
+                } else if (statusEl) {
+                    statusEl.style.color = '#dc2626';
+                    statusEl.textContent = d.message || 'Gagal menyimpan urutan.';
+                }
+            } catch (e) {
+                if (statusEl) {
+                    statusEl.style.color = '#dc2626';
+                    statusEl.textContent = 'Gagal terhubung ke server.';
+                }
+            }
+        }
+
+        function geserSoal(btn, arah) {
+            const item = btn.closest('.soal-item-drag');
+            const list = document.getElementById('daftarSoalTerpasang');
+            if (!item || !list) return;
+            if (arah < 0 && item.previousElementSibling?.classList.contains('soal-item-drag')) {
+                list.insertBefore(item, item.previousElementSibling);
+            } else if (arah > 0 && item.nextElementSibling?.classList.contains('soal-item-drag')) {
+                list.insertBefore(item.nextElementSibling, item);
+            } else {
+                return;
+            }
+            perbaruiNomorVisualSoal();
+            simpanUrutanSoalOtomatis();
+        }
+
+        (function inisialisasiDragSoal() {
+            const list = document.getElementById('daftarSoalTerpasang');
+            if (!list) return;
+            let dragged = null;
+            list.addEventListener('dragstart', e => {
+                const item = e.target.closest('.soal-item-drag');
+                if (!item) return;
+                dragged = item;
+                item.classList.add('dragging');
+                if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+            });
+            list.addEventListener('dragover', e => {
+                e.preventDefault();
+                const target = e.target.closest('.soal-item-drag');
+                list.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+                if (!target || target === dragged) return;
+                target.classList.add('drag-over');
+            });
+            list.addEventListener('drop', e => {
+                e.preventDefault();
+                const target = e.target.closest('.soal-item-drag');
+                list.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+                if (!dragged || !target || target === dragged) return;
+                const rect = target.getBoundingClientRect();
+                if ((e.clientY - rect.top) > (rect.height / 2)) {
+                    target.after(dragged);
+                } else {
+                    list.insertBefore(dragged, target);
+                }
+                perbaruiNomorVisualSoal();
+                simpanUrutanSoalOtomatis();
+            });
+            list.addEventListener('dragend', () => {
+                if (dragged) dragged.classList.remove('dragging');
+                list.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+                dragged = null;
+            });
+        })();
+
+        function kirimAksiGabungTercentang(aksi) {
+            const checked = Array.from(document.querySelectorAll('.gabung-check:checked')).map(c => c.value);
+            if (aksi === 'gabung_pilih' && checked.length < 2) {
+                alert('Centang minimal 2 soal yang ingin digabung dalam 1 halaman.');
+                return;
+            }
+            if (aksi === 'pisah_pilih' && checked.length < 1) {
+                alert('Centang minimal 1 soal yang ingin dipisah dari grup halaman.');
+                return;
+            }
+            const box = document.getElementById('hiddenGabungIds');
+            box.innerHTML = '';
+            checked.forEach(id => {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'soal_ids[]';
+                inp.value = id;
+                box.appendChild(inp);
+            });
+            document.getElementById('aksiGabungInput').value = aksi;
+            document.getElementById('formGabungTercentang').submit();
+        }
+
+        function kirimAksiGabungSemuaPisah() {
+            if (!confirm('Pisahkan semua grup halaman agar tiap soal tampil terpisah?')) return;
+            document.getElementById('hiddenGabungIds').innerHTML = '';
+            document.getElementById('aksiGabungInput').value = 'pisah_semua';
+            document.getElementById('formGabungTercentang').submit();
+        }
     </script>
 @endsection

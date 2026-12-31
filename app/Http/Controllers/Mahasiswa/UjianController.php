@@ -144,14 +144,17 @@ class UjianController extends Controller
             return redirect()->route('mhs.ujian.hasil', $ujian);
         }
 
-        $ujian->load('mataKuliah', 'soal');
+        $ujian->load('mataKuliah', 'soal.passage');
         $urutan = $attempt->urutan_soal ?: $ujian->soal->pluck('id')->all();
         $soalList = $ujian->soal->whereIn('id', $urutan)
             ->sortBy(fn ($s) => array_search($s->id, $urutan))->values();
         $jawaban = $attempt->jawaban()->pluck('jawaban', 'soal_id');
+        $halamanData = Ujian::kelompokkanHalaman($soalList);
+        $halamanList = $halamanData['halaman'];
+        $soalKeHalaman = $halamanData['soal_ke_halaman'];
 
         return response()
-            ->view('mahasiswa.ujian.kerjakan', compact('ujian', 'attempt', 'soalList', 'jawaban'))
+            ->view('mahasiswa.ujian.kerjakan', compact('ujian', 'attempt', 'soalList', 'jawaban', 'halamanList', 'soalKeHalaman'))
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
@@ -279,7 +282,7 @@ class UjianController extends Controller
         $attempt = $this->attempt($ujian);
         abort_unless($attempt && $attempt->isSelesai() && $ujian->pembahasanTerbuka(), 403, 'Pembahasan belum dibuka.');
 
-        $ujian->load('mataKuliah', 'soal');
+        $ujian->load('mataKuliah', 'soal.passage');
         $urutan = array_flip($attempt->urutan_soal ?? []);
         $soalList = $ujian->soal->sortBy(fn ($s) => $urutan[$s->id] ?? PHP_INT_MAX)->values();
         $jawaban = $attempt->jawaban()->get()->keyBy('soal_id');

@@ -165,15 +165,34 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <div style="font-weight: 600; color: #1e293b; margin-bottom: 0.35rem;">
-                                        {!! nl2br(e($s->pertanyaan)) !!}
+                                    @if($s->passage)
+                                        <div class="text-xs" style="margin-bottom: 0.3rem; color: #0369a1; font-weight: 600;">
+                                            <i class="ri-article-line"></i> Bacaan #{{ $s->passage_id }}: {{ Str::limit($s->passage->cuplikan, 65) }}
+                                        </div>
+                                    @endif
+                                    <div class="soal-html" style="font-weight: 600; color: #1e293b; margin-bottom: 0.35rem;">
+                                        {!! \App\Support\HtmlSoal::render($s->pertanyaan) !!}
                                     </div>
+                                    @if($s->gambar || $s->video_url)
+                                        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+                                            @if($s->gambar)<span class="badge badge-green" style="font-size: 0.68rem;"><i class="ri-image-line"></i> Gambar</span>@endif
+                                            @if($s->video_url)<span class="badge badge-red" style="font-size: 0.68rem;"><i class="ri-youtube-line"></i> Video</span>@endif
+                                        </div>
+                                    @endif
 
                                     @if($s->isPg())
-                                        <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.78rem;">
+                                        <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; font-size: 0.78rem; align-items: center;">
                                             @foreach($s->opsi() as $opt => $teks)
-                                                <span style="color: {{ strtoupper((string) $s->kunci) === $opt ? '#166534; font-weight: 700;' : '#64748b;' }}">
-                                                    {{ $opt }}: {{ Str::limit($teks, 40) }}{{ $s->isBerbobot() ? ' (' . $s->bobot_opsi[$opt] . ')' : '' }}
+                                                @php $optImg = $s->gambarOpsiUrl($opt); @endphp
+                                                <span style="display: inline-flex; align-items: center; gap: 0.25rem; color: {{ strtoupper((string) $s->kunci) === $opt ? '#166534; font-weight: 700;' : '#64748b;' }}">
+                                                    {{ $opt }}:
+                                                    @if(trim((string) $teks) !== '')
+                                                        {{ Str::limit(\App\Support\HtmlSoal::ringkas($teks, 40), 40) }}
+                                                    @endif
+                                                    @if($optImg)
+                                                        <img src="{{ $optImg }}" alt="Opsi {{ $opt }}" style="height: 26px; width: auto; border-radius: 4px; border: 1px solid #cbd5e1; vertical-align: middle;">
+                                                    @endif
+                                                    {{ $s->isBerbobot() ? ' (' . $s->bobot_opsi[$opt] . ')' : '' }}
                                                 </span>
                                                 @if(! $loop->last) &bull; @endif
                                             @endforeach
@@ -286,13 +305,18 @@
                         <code>b</code>
                         <code>c</code>
                         <code>d</code>
+                        <code>e (opsional)</code>
                         <code>kunci</code>
                         <code>bobot</code>
+                        <code>wacana (opsional)</code>
+                        <code>video_url (opsional)</code>
                     </div>
                     <div id="formatPillsEssay" class="code-tags" style="display: none;">
                         <code>pertanyaan</code>
                         <code>kata_kunci</code>
                         <code>bobot</code>
+                        <code>wacana (opsional)</code>
+                        <code>video_url (opsional)</code>
                     </div>
                 </div>
 

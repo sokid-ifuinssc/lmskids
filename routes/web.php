@@ -86,6 +86,8 @@ Route::middleware('auth')->group(function () {
         Route::post('ujian/{ujian}/soal', [Admin\UjianController::class, 'attachSoal'])->name('ujian.soal.attach');
         Route::post('ujian/{ujian}/soal/generate', [Admin\UjianController::class, 'generateSoal'])->name('ujian.soal.generate');
         Route::post('ujian/{ujian}/soal/baru', [Admin\UjianController::class, 'storeSoalBaru'])->name('ujian.soal.baru');
+        Route::put('ujian/{ujian}/soal/urutan', [Admin\UjianController::class, 'updateUrutanSoal'])->name('ujian.soal.urutan');
+        Route::put('ujian/{ujian}/soal/gabung-halaman', [Admin\UjianController::class, 'gabungHalaman'])->name('ujian.soal.gabung-halaman');
         Route::delete('ujian/{ujian}/soal/{soal}', [Admin\UjianController::class, 'detachSoal'])->name('ujian.soal.detach');
         Route::delete('ujian/{ujian}/soal', [Admin\UjianController::class, 'detachAll'])->name('ujian.soal.detach-all');
         Route::get('ujian/{ujian}/hasil', [Admin\UjianController::class, 'hasil'])->name('ujian.hasil');

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\MataKuliah;
+use App\Models\Passage;
 use App\Models\Soal;
 use App\Models\Ujian;
 use App\Services\ExcelService;
+use App\Support\HtmlSoal;
 use App\Support\JenisTes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,12 +26,14 @@ class SoalController extends Controller
             ?? JenisTes::KULIAH;
         $mkList = MataKuliah::kategori($kategori)->withCount('soal')->orderBy('nama')->get();
 
-        $soal = Soal::with('mataKuliah')->withCount('ujian')
+        $soal = Soal::with(['mataKuliah', 'passage'])->withCount('ujian')
             ->whereIn('mata_kuliah_id', $mkList->pluck('id'))
             ->when($request->subtes, fn ($q, $v) => $q->where('subtes', $v))
             ->when($request->mk, fn ($q, $v) => $q->where('mata_kuliah_id', $v))
             ->when($request->tipe, fn ($q, $v) => $q->where('tipe', $v))
-            ->when($request->q, fn ($q, $v) => $q->where('pertanyaan', 'like', "%$v%"))
+            ->when($request->q, fn ($q, $v) => $q->where(fn ($w) => $w
+                ->where('pertanyaan', 'like', "%$v%")
+                ->orWhereHas('passage', fn ($p) => $p->where('content', 'like', "%$v%"))))
             ->latest()
             ->paginate(15)->withQueryString();
 
@@ -48,10 +52,14 @@ class SoalController extends Controller
 
         return view('admin.soal.form', [
             'soal' => new Soal([
-                'tipe' => $request->get('tipe', 'pg'), 'mata_kuliah_id' => $mkId, 'subtes' => $request->subtes,
+                'tipe' => $request->get('tipe', 'pg'),
+                'mata_kuliah_id' => $mkId,
+                'subtes' => $request->subtes,
+                'passage_id' => $request->passage_id,
                 'bobot' => JenisTes::isSkdCpns(MataKuliah::find($mkId)?->kategori) ? 5 : 1,
             ]),
             'mkList' => MataKuliah::orderBy('nama')->get(),
+            'passageList' => Passage::latest()->get(),
             'ujianId' => $request->ujian,
         ]);
     }
@@ -68,7 +76,7 @@ class SoalController extends Controller
 
         $redirect = $request->boolean('lagi')
             ? redirect()->route('admin.soal.create', array_filter([
-                'tipe' => $request->tipe, 'mk' => $request->mata_kuliah_id, 'subtes' => $soal->subtes, 'ujian' => $ujian?->id,
+                'tipe' => $request->tipe, 'mk' => $request->mata_kuliah_id, 'subtes' => $soal->subtes, 'passage_id' => $soal->passage_id, 'ujian' => $ujian?->id,
             ]))
             : ($ujian ? redirect()->route('admin.ujian.soal', $ujian) : redirect()->route('admin.soal.index', ['mk' => $request->mata_kuliah_id]));
 
@@ -80,6 +88,7 @@ class SoalController extends Controller
         return view('admin.soal.form', [
             'soal' => $soal,
             'mkList' => MataKuliah::orderBy('nama')->get(),
+            'passageList' => Passage::latest()->get(),
         ]);
     }
 
@@ -92,9 +101,22 @@ class SoalController extends Controller
 
     public function destroy(Soal $soal)
     {
+        self::hapusFileMedia($soal);
         $soal->delete();
 
         return back()->with('success', 'Soal dihapus.');
+    }
+
+    private static function hapusFileMedia(Soal $soal): void
+    {
+        if ($soal->gambar) {
+            File::delete(public_path($soal->gambar));
+        }
+        foreach ((array) $soal->opsi_gambar as $path) {
+            if (is_string($path) && $path !== '') {
+                File::delete(public_path($path));
+            }
+        }
     }
 
     public function bulkDestroy(Request $request)
@@ -113,6 +135,8 @@ class SoalController extends Controller
             if ($request->filled('q')) {
                 $query->where('pertanyaan', 'like', '%' . $request->q . '%');
             }
+            $toDelete = $query->get();
+            $toDelete->each(fn ($s) => self::hapusFileMedia($s));
             $n = $query->delete();
 
             return back()->with('success', "$n soal berhasil dihapus.");
@@ -123,6 +147,8 @@ class SoalController extends Controller
             return back()->with('error', 'Tidak ada soal yang dipilih.');
         }
 
+        $toDelete = Soal::whereIn('id', $ids)->get();
+        $toDelete->each(fn ($s) => self::hapusFileMedia($s));
         $n = Soal::whereIn('id', $ids)->delete();
 
         return back()->with('success', "$n soal berhasil dihapus.");
@@ -134,19 +160,26 @@ class SoalController extends Controller
             'mata_kuliah_id' => 'required|exists:mata_kuliah,id',
             'tipe' => 'required|in:pg,essay',
             'pertanyaan' => 'required|string',
-            'opsi_a' => 'required_if:tipe,pg|nullable|string',
-            'opsi_b' => 'required_if:tipe,pg|nullable|string',
-            'opsi_c' => 'required_if:tipe,pg|nullable|string',
-            'opsi_d' => 'required_if:tipe,pg|nullable|string',
-            'opsi_e' => 'nullable|string|required_if:kunci,E|required_if:per_opsi,1',
+            'opsi_a' => 'nullable|string',
+            'opsi_b' => 'nullable|string',
+            'opsi_c' => 'nullable|string',
+            'opsi_d' => 'nullable|string',
+            'opsi_e' => 'nullable|string',
+            'opsi_gambar_baru' => 'nullable|array',
+            'opsi_gambar_baru.*' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:4096',
+            'hapus_opsi_gambar' => 'nullable|array',
+            'hapus_opsi_gambar.*' => 'nullable|boolean',
             'per_opsi' => 'nullable|boolean',
             'kunci' => [Rule::requiredIf(fn () => request('tipe') === 'pg' && ! request()->boolean('per_opsi')), 'nullable', 'in:A,B,C,D,E'],
             'bobot_opsi' => 'nullable|array|required_if:per_opsi,1',
             'bobot_opsi.*' => 'nullable|required_if:per_opsi,1|integer|between:1,5|distinct',
             'subtes' => 'nullable|string|max:60',
             'pembahasan' => 'nullable|string|max:10000',
-            'gambar_baru' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'gambar_baru' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:4096',
             'hapus_gambar' => 'nullable|boolean',
+            'video_url' => 'nullable|url|max:255',
+            'passage_id' => 'nullable|exists:passages,id',
+            'wacana_baru' => 'nullable|string|max:15000',
             'kata_kunci' => 'required_if:tipe,essay|nullable|string',
             'bobot' => 'required|integer|min:1|max:100',
         ];
@@ -158,7 +191,9 @@ class SoalController extends Controller
             'mata_kuliah_id' => 'Mata kuliah', 'opsi_a' => 'Pilihan A', 'opsi_b' => 'Pilihan B',
             'opsi_c' => 'Pilihan C', 'opsi_d' => 'Pilihan D', 'kunci' => 'Kunci jawaban',
             'kata_kunci' => 'Kata kunci jawaban', 'opsi_e' => 'Pilihan E', 'bobot_opsi.*' => 'Nilai opsi',
+            'opsi_gambar_baru.*' => 'Gambar pilihan jawaban',
             'subtes' => 'Subtes/topik', 'gambar_baru' => 'Gambar',
+            'video_url' => 'Link video YouTube', 'passage_id' => 'Bacaan / wacana', 'wacana_baru' => 'Bacaan baru',
         ];
     }
 
@@ -192,10 +227,90 @@ class SoalController extends Controller
         }
 
         if ($data['tipe'] === 'essay') {
-            $data = array_merge($data, ['opsi_a' => null, 'opsi_b' => null, 'opsi_c' => null, 'opsi_d' => null, 'opsi_e' => null, 'kunci' => null]);
+            foreach ((array) ($lama?->opsi_gambar ?? []) as $oldPath) {
+                if (is_string($oldPath) && $oldPath !== '') {
+                    File::delete(public_path($oldPath));
+                }
+            }
+            $data = array_merge($data, [
+                'opsi_a' => null, 'opsi_b' => null, 'opsi_c' => null, 'opsi_d' => null, 'opsi_e' => null,
+                'opsi_gambar' => null, 'kunci' => null,
+            ]);
         } else {
             $data['kata_kunci'] = null;
+
+            // Proses gambar per pilihan jawaban (A–E)
+            $opsiGambar = is_array($lama?->opsi_gambar) ? $lama->opsi_gambar : [];
+            $hapusList = (array) $request->input('hapus_opsi_gambar', []);
+            $destDir = public_path('uploads/soal/opsi');
+
+            foreach (['A', 'B', 'C', 'D', 'E'] as $opt) {
+                $lower = strtolower($opt);
+                $uploaded = $request->file("opsi_gambar_baru.{$opt}") ?? $request->file("opsi_gambar_baru.{$lower}");
+                $shouldDelete = ! empty($hapusList[$opt]) || ! empty($hapusList[$lower]);
+
+                if ($shouldDelete && ! empty($opsiGambar[$opt])) {
+                    File::delete(public_path($opsiGambar[$opt]));
+                    unset($opsiGambar[$opt]);
+                }
+                if ($uploaded && $uploaded->isValid()) {
+                    if (! empty($opsiGambar[$opt])) {
+                        File::delete(public_path($opsiGambar[$opt]));
+                    }
+                    if (! File::isDirectory($destDir)) {
+                        File::makeDirectory($destDir, 0755, true);
+                    }
+                    $namaFile = Str::random(24) . '.' . ($uploaded->guessExtension() ?: $uploaded->getClientOriginalExtension());
+                    $uploaded->move($destDir, $namaFile);
+                    $opsiGambar[$opt] = 'uploads/soal/opsi/' . $namaFile;
+                }
+            }
+
+            // Validasi: setiap opsi wajib A–D (dan E bila dipilih sebagai kunci / soal berbobot) harus berisi teks ATAU gambar
+            $errorsOpsi = [];
+            foreach (['A', 'B', 'C', 'D'] as $opt) {
+                $field = 'opsi_' . strtolower($opt);
+                if (trim((string) ($data[$field] ?? '')) === '' && empty($opsiGambar[$opt])) {
+                    $errorsOpsi[$field] = "Pilihan {$opt} wajib diisi teks atau gambar.";
+                }
+            }
+            $perluE = strtoupper((string) ($data['kunci'] ?? '')) === 'E' || $perOpsi;
+            if ($perluE && trim((string) ($data['opsi_e'] ?? '')) === '' && empty($opsiGambar['E'])) {
+                $errorsOpsi['opsi_e'] = 'Pilihan E wajib diisi teks atau gambar.';
+            }
+            if (! empty($errorsOpsi)) {
+                throw ValidationException::withMessages($errorsOpsi);
+            }
+
+            $data['opsi_gambar'] = ! empty($opsiGambar) ? $opsiGambar : null;
         }
+
+        // Sanitasi HTML ringan (bold, italic, tabel, daftar, Arab/RTL) — aman dari XSS
+        foreach (['pertanyaan', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'opsi_e', 'pembahasan'] as $field) {
+            if (isset($data[$field]) && is_string($data[$field])) {
+                $data[$field] = HtmlSoal::sanitasi($data[$field]);
+            }
+        }
+
+        // Proses Bacaan / Wacana Bersama (Passage)
+        $mkId = (int) $data['mata_kuliah_id'];
+        $wacanaBaru = trim(HtmlSoal::sanitasi((string) ($data['wacana_baru'] ?? '')));
+        if ($wacanaBaru !== '') {
+            $passage = Passage::firstOrCreate([
+                'mata_kuliah_id' => $mkId,
+                'content' => $wacanaBaru,
+            ]);
+            $data['passage_id'] = $passage->id;
+        } elseif (! empty($data['passage_id'])) {
+            $validPassage = Passage::where('id', $data['passage_id'])->where('mata_kuliah_id', $mkId)->exists();
+            if (! $validPassage) {
+                $data['passage_id'] = null;
+            }
+        } else {
+            $data['passage_id'] = null;
+        }
+
+        $data['video_url'] = trim((string) ($data['video_url'] ?? '')) ?: null;
 
         if ($request->hasFile('gambar_baru')) {
             $file = $request->file('gambar_baru');
@@ -208,7 +323,7 @@ class SoalController extends Controller
         if ($lama?->gambar && array_key_exists('gambar', $data)) {
             File::delete(public_path($lama->gambar));
         }
-        unset($data['per_opsi'], $data['gambar_baru'], $data['hapus_gambar']);
+        unset($data['per_opsi'], $data['gambar_baru'], $data['hapus_gambar'], $data['wacana_baru'], $data['opsi_gambar_baru'], $data['hapus_opsi_gambar']);
 
         return $data;
     }
@@ -223,16 +338,16 @@ class SoalController extends Controller
     public function template(string $tipe, Request $request, ExcelService $excel)
     {
         if ($tipe === 'essay') {
-            return $excel->download('template_soal_essay.xlsx', ['pertanyaan', 'kata_kunci', 'bobot'], [
-                ['Jelaskan pengertian basis data!', 'kumpulan data, terorganisir, terstruktur, tabel', 5],
-                ['Sebutkan fungsi DBMS!', 'mengelola, menyimpan, keamanan, akses data', 5],
-            ], 'Soal Essay', ['Kata kunci dipisahkan dengan koma. Nilai essay = bobot x persentase kata kunci yang ditemukan pada jawaban.']);
+            return $excel->download('template_soal_essay.xlsx', ['pertanyaan', 'kata_kunci', 'bobot', 'wacana', 'video_url'], [
+                ['Jelaskan pengertian basis data!', 'kumpulan data, terorganisir, terstruktur, tabel', 5, '', ''],
+                ['Sebutkan fungsi DBMS!', 'mengelola, menyimpan, keamanan, akses data', 5, '', ''],
+            ], 'Soal Essay', ['Kata kunci dipisahkan koma. Kolom wacana dan video_url bersifat opsional (boleh kosong).']);
         }
         if ($tipe === 'pg') {
-            return $excel->download('template_soal_pg.xlsx', ['pertanyaan', 'a', 'b', 'c', 'd', 'kunci', 'bobot'], [
-                ['Ibukota Indonesia adalah ...', 'Bandung', 'Jakarta', 'Surabaya', 'Medan', 'B', 1],
-                ['2 + 2 = ...', '3', '4', '5', '6', 'B', 1],
-            ], 'Soal PG', ['Kolom kunci diisi huruf A/B/C/D. Bobot default 1.']);
+            return $excel->download('template_soal_pg.xlsx', ['pertanyaan', 'a', 'b', 'c', 'd', 'e', 'kunci', 'bobot', 'wacana', 'video_url'], [
+                ['Ibukota Indonesia adalah ...', 'Bandung', 'Jakarta', 'Surabaya', 'Medan', '', 'B', 1, '', ''],
+                ['2 + 2 = ...', '3', '4', '5', '6', '', 'B', 1, '', ''],
+            ], 'Soal PG', ['Kolom kunci diisi huruf A/B/C/D/E. Kolom e, wacana, dan video_url bersifat opsional. Gambar diunggah manual melalui Edit Soal.']);
         }
 
         // Paket tes: CPNS, Kepemiluan, atau kategori latihan dinamis lainnya
@@ -295,7 +410,7 @@ class SoalController extends Controller
         $tipe = $request->get('tipe', 'pg') === 'essay' ? 'essay' : 'pg';
         $mk = $request->mk ? MataKuliah::find($request->mk) : null;
         $kategori = $mk?->kategori ?? JenisTes::dari($request->kategori);
-        $soal = Soal::query()
+        $soal = Soal::with('passage')
             ->when($kategori === JenisTes::KULIAH, fn ($q) => $q->where('tipe', $tipe))
             ->whereHas('mataKuliah', fn ($q) => $q->where('kategori', $kategori))
             ->when($request->mk, fn ($q, $v) => $q->where('mata_kuliah_id', $v))
@@ -315,13 +430,13 @@ class SoalController extends Controller
         }
 
         if ($tipe === 'essay') {
-            $rows = $soal->map(fn ($s) => [$s->pertanyaan, $s->kata_kunci, $s->bobot])->all();
+            $rows = $soal->map(fn ($s) => [$s->pertanyaan, $s->kata_kunci, $s->bobot, $s->passage?->content ?? '', $s->video_url ?? ''])->all();
 
-            return $excel->download("bank_soal_essay{$suffix}.xlsx", ['pertanyaan', 'kata_kunci', 'bobot'], $rows, 'Soal Essay');
+            return $excel->download("bank_soal_essay{$suffix}.xlsx", ['pertanyaan', 'kata_kunci', 'bobot', 'wacana', 'video_url'], $rows, 'Soal Essay');
         }
-        $rows = $soal->map(fn ($s) => [$s->pertanyaan, $s->opsi_a, $s->opsi_b, $s->opsi_c, $s->opsi_d, $s->kunci, $s->bobot])->all();
+        $rows = $soal->map(fn ($s) => [$s->pertanyaan, $s->opsi_a, $s->opsi_b, $s->opsi_c, $s->opsi_d, $s->opsi_e ?? '', $s->kunci, $s->bobot, $s->passage?->content ?? '', $s->video_url ?? ''])->all();
 
-        return $excel->download("bank_soal_pg{$suffix}.xlsx", ['pertanyaan', 'a', 'b', 'c', 'd', 'kunci', 'bobot'], $rows, 'Soal PG');
+        return $excel->download("bank_soal_pg{$suffix}.xlsx", ['pertanyaan', 'a', 'b', 'c', 'd', 'e', 'kunci', 'bobot', 'wacana', 'video_url'], $rows, 'Soal PG');
     }
 
     public function import(Request $request, ExcelService $excel)
@@ -358,17 +473,34 @@ class SoalController extends Controller
         DB::transaction(function () use ($rows, $tipe, $request, &$masuk, &$lewati, &$ids) {
             foreach ($rows as $r) {
                 $bobot = max(1, (int) ($r['bobot'] ?? 1) ?: 1);
+                $wacanaText = trim(HtmlSoal::sanitasi((string) ($r['wacana'] ?? '')));
+                $passageId = null;
+                if ($wacanaText !== '') {
+                    $passageId = Passage::firstOrCreate([
+                        'mata_kuliah_id' => $request->mata_kuliah_id,
+                        'content' => $wacanaText,
+                    ])->id;
+                }
+                $videoUrl = trim((string) ($r['video_url'] ?? ''));
+                $videoUrl = ($videoUrl !== '' && filter_var($videoUrl, FILTER_VALIDATE_URL)) ? mb_substr($videoUrl, 0, 255) : null;
+
                 if ($tipe === 'pg') {
                     $kunci = strtoupper(trim($r['kunci'] ?? ''));
-                    if (($r['pertanyaan'] ?? '') === '' || ! in_array($kunci, ['A', 'B', 'C', 'D'])
+                    $opsiE = trim((string) ($r['e'] ?? ''));
+                    if (($r['pertanyaan'] ?? '') === '' || ! in_array($kunci, ['A', 'B', 'C', 'D', 'E'], true)
+                        || ($kunci === 'E' && $opsiE === '')
                         || ($r['a'] ?? '') === '' || ($r['b'] ?? '') === '' || ($r['c'] ?? '') === '' || ($r['d'] ?? '') === '') {
                         $lewati++;
                         continue;
                     }
                     $soal = Soal::create([
                         'mata_kuliah_id' => $request->mata_kuliah_id, 'tipe' => 'pg',
-                        'pertanyaan' => $r['pertanyaan'], 'opsi_a' => $r['a'], 'opsi_b' => $r['b'],
-                        'opsi_c' => $r['c'], 'opsi_d' => $r['d'], 'kunci' => $kunci, 'bobot' => $bobot,
+                        'pertanyaan' => HtmlSoal::sanitasi($r['pertanyaan']),
+                        'opsi_a' => HtmlSoal::sanitasi($r['a']), 'opsi_b' => HtmlSoal::sanitasi($r['b']),
+                        'opsi_c' => HtmlSoal::sanitasi($r['c']), 'opsi_d' => HtmlSoal::sanitasi($r['d']),
+                        'opsi_e' => $opsiE !== '' ? HtmlSoal::sanitasi($opsiE) : null,
+                        'kunci' => $kunci, 'bobot' => $bobot,
+                        'passage_id' => $passageId, 'video_url' => $videoUrl,
                     ]);
                 } else {
                     if (($r['pertanyaan'] ?? '') === '' || ($r['kata_kunci'] ?? '') === '') {
@@ -377,7 +509,9 @@ class SoalController extends Controller
                     }
                     $soal = Soal::create([
                         'mata_kuliah_id' => $request->mata_kuliah_id, 'tipe' => 'essay',
-                        'pertanyaan' => $r['pertanyaan'], 'kata_kunci' => $r['kata_kunci'], 'bobot' => $bobot,
+                        'pertanyaan' => HtmlSoal::sanitasi($r['pertanyaan']),
+                        'kata_kunci' => $r['kata_kunci'], 'bobot' => $bobot,
+                        'passage_id' => $passageId, 'video_url' => $videoUrl,
                     ]);
                 }
                 $ids[] = $soal->id;
