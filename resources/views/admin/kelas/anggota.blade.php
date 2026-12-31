@@ -170,7 +170,7 @@
                             <option value="{{ $kat->slug }}" {{ request('program_calon') === $kat->slug ? 'selected' : '' }}>{{ $kat->nama }}</option>
                         @endforeach
                     </select>
-                    <input type="text" name="q_calon" class="form-control" placeholder="Cari nama / NIM / NIK..." value="{{ request('q_calon') }}" style="min-height: 34px; font-size: 0.82rem; flex: 1; min-width: 140px;">
+                    <input type="text" name="q_calon" class="form-control" placeholder="Cari nama / NIM / No. HP..." value="{{ request('q_calon') }}" style="min-height: 34px; font-size: 0.82rem; flex: 1; min-width: 140px;">
                     <button type="submit" class="btn btn-outline btn-sm" style="min-height: 34px;">Cari</button>
                 </form>
             </div>

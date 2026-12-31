@@ -54,8 +54,8 @@ class PortalKategoriLatihanTest extends TestCase
         $cpnsKat = KategoriLatihan::where('slug', 'cpns')->firstOrFail();
 
         $peserta = User::create([
-            'username' => '3201012345678888',
-            'nik' => '3201012345678888',
+            'username' => '081200008888',
+            'no_hp' => '081200008888',
             'name' => 'Peserta Khusus ASN',
             'no_hp' => '081234560000',
             'email' => 'asn@example.com',
@@ -196,8 +196,8 @@ class PortalKategoriLatihanTest extends TestCase
         $uPppk->soal()->attach($this->buatSoalPg($mkPppk, 'Kompetensi Teknis')->id);
 
         $peserta = User::create([
-            'username' => '3201012345679999',
-            'nik' => '3201012345679999',
+            'username' => '081200009999',
+            'no_hp' => '081200009999',
             'name' => 'Peserta PPPK',
             'no_hp' => '081234569999',
             'email' => 'pppk@example.com',

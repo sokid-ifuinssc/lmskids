@@ -24,28 +24,22 @@
                 @method('PUT')
 
                 <div class="form-group">
-                    <label for="username" class="form-label">NIM / NIK (Username Login) <span class="req">*</span></label>
+                    <label for="username" class="form-label">NIM / No. HP (Username Login) <span class="req">*</span></label>
                     <input type="text" name="username" id="username" class="form-control @error('username') is-invalid @enderror" value="{{ old('username', $mhs->username) }}" required>
                     @error('username') <div class="invalid">{{ $message }}</div> @enderror
                 </div>
 
                 <div class="grid grid-2" style="gap: 1rem;">
                     <div class="form-group">
-                        <label for="nik" class="form-label">NIK</label>
-                        <input type="text" name="nik" id="nik" class="form-control @error('nik') is-invalid @enderror" value="{{ old('nik', $mhs->nik) }}" placeholder="Opsional">
-                        @error('nik') <div class="invalid">{{ $message }}</div> @enderror
-                    </div>
-                    <div class="form-group">
                         <label for="no_hp" class="form-label">Nomor HP</label>
                         <input type="text" name="no_hp" id="no_hp" class="form-control @error('no_hp') is-invalid @enderror" value="{{ old('no_hp', $mhs->no_hp) }}" placeholder="Opsional">
                         @error('no_hp') <div class="invalid">{{ $message }}</div> @enderror
                     </div>
-                </div>
-
-                <div class="form-group">
-                    <label for="email" class="form-label">Alamat Email</label>
-                    <input type="email" name="email" id="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $mhs->email) }}" placeholder="Opsional">
-                    @error('email') <div class="invalid">{{ $message }}</div> @enderror
+                    <div class="form-group">
+                        <label for="email" class="form-label">Alamat Email</label>
+                        <input type="email" name="email" id="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $mhs->email) }}" placeholder="Opsional">
+                        @error('email') <div class="invalid">{{ $message }}</div> @enderror
+                    </div>
                 </div>
 
                 <div class="form-group">

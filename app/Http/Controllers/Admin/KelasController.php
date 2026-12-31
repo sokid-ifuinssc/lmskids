@@ -102,7 +102,6 @@ class KelasController extends Controller
                 $q->where(fn ($w) => $w
                     ->where('name', 'like', "%{$searchAnggota}%")
                     ->orWhere('username', 'like', "%{$searchAnggota}%")
-                    ->orWhere('nik', 'like', "%{$searchAnggota}%")
                     ->orWhere('no_hp', 'like', "%{$searchAnggota}%"));
             })
             ->orderBy('jenis_peserta')
@@ -124,7 +123,6 @@ class KelasController extends Controller
                 $q->where(fn ($w) => $w
                     ->where('name', 'like', "%{$searchCalon}%")
                     ->orWhere('username', 'like', "%{$searchCalon}%")
-                    ->orWhere('nik', 'like', "%{$searchCalon}%")
                     ->orWhere('no_hp', 'like', "%{$searchCalon}%"));
             })
             ->orderBy('jenis_peserta')

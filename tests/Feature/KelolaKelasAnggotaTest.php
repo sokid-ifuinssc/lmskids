@@ -39,8 +39,8 @@ class KelolaKelasAnggotaTest extends TestCase
             'password' => 'password',
         ]);
         $umum1 = User::create([
-            'username' => '3201012345670001',
-            'nik' => '3201012345670001',
+            'username' => '081200000001',
+            'no_hp' => '081200000001',
             'name' => 'Peserta Umum Satu',
             'role' => 'mahasiswa',
             'jenis_peserta' => 'umum',

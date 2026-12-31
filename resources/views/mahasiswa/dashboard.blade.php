@@ -17,7 +17,7 @@
                 </div>
                 <h2 style="color: #fff; margin: 0 0 0.35rem; font-size: 1.35rem;">Halo, {{ $user->name }}!</h2>
                 <p style="color: #cbd5e1; margin: 0; font-size: 0.88rem;">
-                    {{ $user->isPesertaUmum() ? 'NIK / No. Peserta' : 'NIM / No. Peserta' }}: <strong style="color: #fff;">{{ $user->username }}</strong> &bull; Pastikan koneksi internet stabil dan gunakan peramban terkini saat mengikuti ujian.
+                    {{ $user->isPesertaUmum() ? 'No. HP / No. Peserta' : 'NIM / No. Peserta' }}: <strong style="color: #fff;">{{ $user->username }}</strong> &bull; Pastikan koneksi internet stabil dan gunakan peramban terkini saat mengikuti ujian.
                 </p>
             </div>
             <div>

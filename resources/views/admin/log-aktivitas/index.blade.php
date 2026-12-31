@@ -61,7 +61,7 @@
 
                 <div class="search">
                     <i class="ri-search-line"></i>
-                    <input type="text" name="q" class="form-control" placeholder="Cari nama, NIM/NIK, IP, URL, browser..." value="{{ request('q') }}" style="min-width: 220px;">
+                    <input type="text" name="q" class="form-control" placeholder="Cari nama, NIM/No. HP, IP, URL, browser..." value="{{ request('q') }}" style="min-width: 220px;">
                 </div>
 
                 <button type="submit" class="btn btn-sm btn-outline">Filter</button>

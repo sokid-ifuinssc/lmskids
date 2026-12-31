@@ -39,8 +39,8 @@ class ActivityLogAndUserFilterTest extends TestCase
         ]);
 
         $umum = User::create([
-            'username' => '3201012345670099',
-            'nik' => '3201012345670099',
+            'username' => '081200009999',
+            'no_hp' => '081200009999',
             'name' => 'Peserta Umum ASN',
             'role' => 'mahasiswa',
             'jenis_peserta' => 'umum',

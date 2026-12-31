@@ -104,8 +104,8 @@ class PasswordResetAndTemplateTest extends TestCase
         Mail::fake();
 
         $user = User::create([
-            'username' => '3201012345670001',
-            'nik' => '3201012345670001',
+            'username' => '081200000001',
+            'no_hp' => '081200000001',
             'name' => 'Peserta Lupa',
             'no_hp' => '081234567890',
             'email' => 'lupa@example.com',

@@ -34,7 +34,7 @@
 
         <div class="form-group">
             <label for="username" class="form-label">
-                NIM / NIK / Email <span class="req">*</span>
+                NIM / No. HP / Email <span class="req">*</span>
             </label>
             <div style="position: relative;">
                 <input type="text"
@@ -42,7 +42,7 @@
                        id="username"
                        class="form-control @error('username') is-invalid @enderror"
                        value="{{ old('username') }}"
-                       placeholder="NIM, NIK, atau email"
+                       placeholder="NIM, No. HP, atau email"
                        required
                        autofocus
                        style="padding-left: 2.4rem;">

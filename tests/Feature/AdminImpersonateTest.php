@@ -63,8 +63,8 @@ class AdminImpersonateTest extends TestCase
             'password' => 'password',
         ]);
         $pendingStudent = User::create([
-            'username' => '3201012345670099',
-            'nik' => '3201012345670099',
+            'username' => '081200009998',
+            'no_hp' => '081200009998',
             'name' => 'Pendaftar Belum Aktif',
             'no_hp' => '081234567899',
             'email' => 'pending@example.com',

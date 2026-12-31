@@ -14,7 +14,7 @@ class User extends Authenticatable
     use Notifiable;
 
     protected $fillable = [
-        'username', 'nik', 'no_hp', 'email', 'email_verified_at',
+        'username', 'no_hp', 'email', 'email_verified_at',
         'is_active', 'activation_token', 'activated_at',
         'name', 'role', 'jenis_peserta', 'kelas_id', 'password',
     ];
@@ -78,15 +78,10 @@ class User extends Authenticatable
         return [];
     }
 
-    public function isEmailVerified(): bool
-    {
-        return $this->email === null || $this->email_verified_at !== null;
-    }
-
     /** Masih memakai password yang mudah ditebak (nomor HP atau username)? */
     public function passwordMudahDitebak(string $password): bool
     {
-        return in_array($password, array_filter([$this->username, $this->nik, $this->no_hp, '123456', 'password', 'password123']), true);
+        return in_array($password, array_filter([$this->username, $this->no_hp, '123456', 'password', 'password123']), true);
     }
 
     public function kelas(): BelongsTo

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\AkunDiaktifkanAdmin;
-use App\Mail\KonfirmasiAktivasiAkun;
 use App\Models\ActivityLog;
 use App\Models\KategoriLatihan;
 use App\Models\Kelas;
@@ -31,13 +30,11 @@ class MahasiswaController extends Controller
             ->when($request->filled('kelas') && $request->kelas !== 'none', fn ($q) => $q->where('kelas_id', $request->kelas))
             ->when($request->status === 'pending', fn ($q) => $q->where('is_active', false))
             ->when($request->status === 'aktif', fn ($q) => $q->where('is_active', true))
-            ->when($request->status === 'unverified', fn ($q) => $q->whereNotNull('email')->whereNull('email_verified_at'))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $s = $request->q;
                 $q->where(fn ($w) => $w
                     ->where('username', 'like', "%$s%")
                     ->orWhere('name', 'like', "%$s%")
-                    ->orWhere('nik', 'like', "%$s%")
                     ->orWhere('no_hp', 'like', "%$s%")
                     ->orWhere('email', 'like', "%$s%"));
             });
@@ -63,7 +60,6 @@ class MahasiswaController extends Controller
     {
         $kelasList = Kelas::withCount('mahasiswa')->orderBy('nama')->get();
         $pendingCount = User::mahasiswa()->where('is_active', false)->count();
-        $unverifiedEmailCount = User::mahasiswa()->whereNotNull('email')->whereNull('email_verified_at')->count();
         $tanpaKelasCount = User::mahasiswa()->whereNull('kelas_id')->count();
         $mahasiswaKampusCount = User::mahasiswa()->where('jenis_peserta', '!=', 'umum')->count();
         $pesertaUmumCount = User::mahasiswa()->where('jenis_peserta', 'umum')->count();
@@ -78,7 +74,7 @@ class MahasiswaController extends Controller
         $allMahasiswa = User::mahasiswa()->with('kelas')
             ->orderBy('kelas_id')
             ->orderBy('username')
-            ->get(['id', 'username', 'nik', 'name', 'kelas_id', 'is_active']);
+            ->get(['id', 'username', 'name', 'kelas_id', 'is_active']);
 
         $kategoriLatihanList = KategoriLatihan::withCount('users')->orderBy('urutan')->orderBy('nama')->get();
 
@@ -88,7 +84,6 @@ class MahasiswaController extends Controller
             'kelasList',
             'kategoriLatihanList',
             'pendingCount',
-            'unverifiedEmailCount',
             'tanpaKelasCount',
             'mahasiswaKampusCount',
             'pesertaUmumCount'
@@ -107,105 +102,6 @@ class MahasiswaController extends Controller
 
         return redirect()->route('mhs.dashboard')
             ->with('success', "Anda sedang masuk sebagai {$mahasiswa->name} ({$mahasiswa->username}). Klik 'Kembali ke Admin' di bagian atas untuk kembali.");
-    }
-
-    /** Kirim ulang email konfirmasi aktivasi untuk satu pengguna dari halaman Admin. */
-    public function kirimAktivasi(Request $request, User $mahasiswa)
-    {
-        abort_if($mahasiswa->isAdmin(), 404);
-
-        if (! $mahasiswa->email) {
-            return back()->with('error', "Pengguna {$mahasiswa->name} belum memiliki alamat email.");
-        }
-
-        if ($mahasiswa->email_verified_at) {
-            return back()->with('warning', "Email {$mahasiswa->email} sudah terkonfirmasi sebelumnya.");
-        }
-
-        if (empty($mahasiswa->activation_token)) {
-            $mahasiswa->activation_token = Str::random(64);
-            $mahasiswa->save();
-        }
-
-        try {
-            $mailer = (string) config('mail.default');
-            Mail::to($mahasiswa->email)->send(new KonfirmasiAktivasiAkun($mahasiswa->load('kategoriLatihan')));
-            ActivityLog::catat($request, 'Kirim Email Aktivasi (' . $mahasiswa->username . ', mailer: ' . $mailer . ')', $request->user());
-
-            if (in_array($mailer, ['log', 'array'], true)) {
-                return back()->with(
-                    'warning',
-                    "Perhatian: Sistem masih memakai mode email \"{$mailer}\", sehingga email ke {$mahasiswa->email} belum dikirim ke internet (hanya dicatat ke storage/logs/laravel.log). Atur MAIL_MAILER=smtp di .env server lalu jalankan php artisan config:clear."
-                );
-            }
-
-            return back()->with('success', "Email konfirmasi aktivasi dikirim ke {$mahasiswa->email} melalui mailer \"{$mailer}\". Jika tidak ada di Kotak Masuk, minta peserta cek folder Spam/Promosi.");
-        } catch (\Throwable $e) {
-            Log::error('Gagal mengirim ulang email aktivasi oleh admin', [
-                'user_id' => $mahasiswa->id,
-                'email' => $mahasiswa->email,
-                'error' => $e->getMessage(),
-            ]);
-
-            return back()->with('error', "Gagal mengirim email ke {$mahasiswa->email}. Periksa pengaturan SMTP server. Detail: {$e->getMessage()}");
-        }
-    }
-
-    /** Kirim ulang email konfirmasi aktivasi massal ke semua pengguna yang belum verifikasi email. */
-    public function kirimAktivasiMassal(Request $request)
-    {
-        $targets = User::mahasiswa()
-            ->with('kategoriLatihan')
-            ->whereNotNull('email')
-            ->whereNull('email_verified_at')
-            ->when($request->kelas === 'none', fn ($q) => $q->whereNull('kelas_id'))
-            ->when($request->filled('kelas') && $request->kelas !== 'none', fn ($q) => $q->where('kelas_id', $request->kelas))
-            ->get();
-
-        if ($targets->isEmpty()) {
-            return back()->with('warning', 'Tidak ada pengguna yang menunggu konfirmasi email.');
-        }
-
-        $terkirim = 0;
-        $gagal = 0;
-
-        foreach ($targets as $u) {
-            if (empty($u->activation_token)) {
-                $u->activation_token = Str::random(64);
-                $u->save();
-            }
-
-            try {
-                Mail::to($u->email)->send(new KonfirmasiAktivasiAkun($u));
-                $terkirim++;
-            } catch (\Throwable $e) {
-                $gagal++;
-                Log::error('Gagal kirim massal email aktivasi oleh admin', [
-                    'user_id' => $u->id,
-                    'email' => $u->email,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        $mailer = (string) config('mail.default');
-        ActivityLog::catat($request, "Kirim Massal Email Aktivasi ({$terkirim} terkirim, {$gagal} gagal, mailer: {$mailer})", $request->user());
-
-        if ($gagal === 0 && in_array($mailer, ['log', 'array'], true)) {
-            return back()->with(
-                'warning',
-                "Perhatian: Sistem masih memakai mode email \"{$mailer}\", sehingga {$terkirim} email belum dikirim ke internet (hanya dicatat ke storage/logs/laravel.log). Atur MAIL_MAILER=smtp di .env server lalu jalankan php artisan config:clear."
-            );
-        }
-
-        if ($gagal === 0) {
-            return back()->with('success', "Berhasil mengirim ulang email konfirmasi aktivasi ke {$terkirim} pengguna.");
-        }
-
-        return back()->with(
-            $terkirim > 0 ? 'warning' : 'error',
-            "Kirim email aktivasi selesai: {$terkirim} terkirim, {$gagal} gagal. Periksa pengaturan SMTP server bila ada yang gagal."
-        );
     }
 
     public function resetPassword(Request $request, User $mahasiswa)
@@ -289,7 +185,7 @@ class MahasiswaController extends Controller
 
         return $excel->download(
             $filename,
-            ['No', 'NIM/NIK', 'Nama', 'Kelas', 'Password Sementara Baru'],
+            ['No', 'NIM/No. HP', 'Nama', 'Kelas', 'Password Sementara Baru'],
             $rows,
             'Reset Password',
             ['PENTING: Simpan file ini dengan aman dan segera bagikan ke masing-masing peserta. Password hanya ditampilkan sekali ini.']
@@ -303,14 +199,12 @@ class MahasiswaController extends Controller
             'name' => 'required|string|max:255',
             'password' => 'required|string|min:4',
             'kelas' => 'required|string|max:50',
-            'nik' => 'nullable|string|max:30|unique:users,nik',
             'no_hp' => 'nullable|string|max:25',
             'email' => 'nullable|email:rfc|max:255|unique:users,email',
-        ], [], ['username' => 'NIM', 'name' => 'Nama', 'kelas' => 'Kelas', 'nik' => 'NIK', 'no_hp' => 'No. HP', 'email' => 'Email']);
+        ], [], ['username' => 'NIM', 'name' => 'Nama', 'kelas' => 'Kelas', 'no_hp' => 'No. HP', 'email' => 'Email']);
 
         User::create([
             'username' => trim($data['username']),
-            'nik' => ! empty($data['nik']) ? trim($data['nik']) : null,
             'no_hp' => ! empty($data['no_hp']) ? trim($data['no_hp']) : null,
             'email' => ! empty($data['email']) ? strtolower(trim($data['email'])) : null,
             'email_verified_at' => ! empty($data['email']) ? now() : null,
@@ -343,7 +237,6 @@ class MahasiswaController extends Controller
         $data = $request->validate([
             'username' => ['required', 'string', 'max:50', Rule::unique('users', 'username')->ignore($mahasiswa->id)],
             'name' => 'required|string|max:255',
-            'nik' => ['nullable', 'string', 'max:30', Rule::unique('users', 'nik')->ignore($mahasiswa->id)],
             'no_hp' => 'nullable|string|max:25',
             'email' => ['nullable', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($mahasiswa->id)],
             'password' => 'nullable|string|min:4',
@@ -352,12 +245,11 @@ class MahasiswaController extends Controller
             'kategori_ids' => 'nullable|array',
             'kategori_ids.*' => 'exists:kategori_latihan,id',
             'is_active' => 'nullable|boolean',
-        ], [], ['username' => 'NIM / NIK', 'name' => 'Nama', 'kelas' => 'Kelas', 'nik' => 'NIK', 'no_hp' => 'No. HP', 'email' => 'Email']);
+        ], [], ['username' => 'NIM / No. HP', 'name' => 'Nama', 'kelas' => 'Kelas', 'no_hp' => 'No. HP', 'email' => 'Email']);
 
         $wasActive = (bool) $mahasiswa->is_active;
         $mahasiswa->username = trim($data['username']);
         $mahasiswa->name = $data['name'];
-        $mahasiswa->nik = ! empty($data['nik']) ? trim($data['nik']) : null;
         $mahasiswa->no_hp = ! empty($data['no_hp']) ? trim($data['no_hp']) : null;
         $mahasiswa->email = ! empty($data['email']) ? strtolower(trim($data['email'])) : null;
         if (! empty($data['jenis_peserta'])) {
@@ -397,7 +289,6 @@ class MahasiswaController extends Controller
             'jenis_peserta' => 'nullable|in:mahasiswa,umum',
             'kategori_ids' => 'nullable|array',
             'kategori_ids.*' => 'exists:kategori_latihan,id',
-            'force_verify_email' => 'nullable|boolean',
         ], [], ['kelas' => 'Kelas']);
 
         $wasActive = (bool) $mahasiswa->is_active;
@@ -414,10 +305,6 @@ class MahasiswaController extends Controller
                 $mahasiswa->email_verified_at = now();
                 $mahasiswa->activation_token = null;
             }
-        }
-        if ($request->boolean('force_verify_email') && ! $mahasiswa->email_verified_at) {
-            $mahasiswa->email_verified_at = now();
-            $mahasiswa->activation_token = null;
         }
         if (! empty(trim((string) ($data['kelas'] ?? '')))) {
             $mahasiswa->kelas_id = Kelas::findOrCreateByName($data['kelas'])->id;
@@ -554,7 +441,7 @@ class MahasiswaController extends Controller
             ])
             ->all();
 
-        return $excel->download('data_mahasiswa.xlsx', ['No', 'NIM/NIK', 'Nama', 'Jenis Peserta', 'No HP', 'Email', 'Kelas', 'Status Akun'], $rows, 'Mahasiswa');
+        return $excel->download('data_mahasiswa.xlsx', ['No', 'NIM/No. HP', 'Nama', 'Jenis Peserta', 'No HP', 'Email', 'Kelas', 'Status Akun'], $rows, 'Mahasiswa');
     }
 
     public function import(Request $request, ExcelService $excel)

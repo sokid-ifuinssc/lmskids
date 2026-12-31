@@ -9,7 +9,7 @@
     </div>
 
     <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 1.15rem; font-size: 0.8rem; color: #0c4a6e; line-height: 1.55;">
-        <div><strong>Info Login:</strong> Username menggunakan <strong>NIK</strong> dan Password menggunakan <strong>Nomor HP</strong>.</div>
+        <div><strong>Info Login:</strong> Login menggunakan <strong>Nomor HP</strong> (atau Email) sebagai username, dan <strong>Nomor HP</strong> sebagai password.</div>
         <div>Mahasiswa kampus <strong>tidak perlu mendaftar</strong> karena akun sudah dibuat oleh Admin.</div>
     </div>
 
@@ -38,29 +38,8 @@
         </div>
 
         <div class="form-group">
-            <label for="nik" class="form-label">
-                NIK (Sebagai Username Login) <span class="req">*</span>
-            </label>
-            <div style="position: relative;">
-                <input type="text"
-                       name="nik"
-                       id="nik"
-                       inputmode="numeric"
-                       class="form-control @error('nik') is-invalid @enderror"
-                       value="{{ old('nik') }}"
-                       placeholder="Contoh: 3201012345670001"
-                       required
-                       style="padding-left: 2.4rem;">
-                <i class="ri-id-card-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
-            </div>
-            @error('nik')
-                <div class="invalid">{{ $message }}</div>
-            @enderror
-        </div>
-
-        <div class="form-group">
             <label for="no_hp" class="form-label">
-                Nomor HP (Sebagai Password Login) <span class="req">*</span>
+                Nomor HP (Username &amp; Password Login) <span class="req">*</span>
             </label>
             <div style="position: relative;">
                 <input type="text"

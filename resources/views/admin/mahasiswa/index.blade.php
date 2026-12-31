@@ -54,7 +54,7 @@
                 @endif
                 <div class="search" style="flex: 1; max-width: 300px; min-width: 190px;">
                     <i class="ri-search-line"></i>
-                    <input type="text" name="q" class="form-control" placeholder="Cari nama / NIM / NIK / HP..." value="{{ request('q') }}" style="min-height: 38px; font-size: 0.85rem; width: 100%;">
+                    <input type="text" name="q" class="form-control" placeholder="Cari nama / NIM / No. HP..." value="{{ request('q') }}" style="min-height: 38px; font-size: 0.85rem; width: 100%;">
                 </div>
 
                 <select name="kelas" class="form-select" onchange="this.form.submit()" style="min-width: 155px; min-height: 38px; font-size: 0.85rem;">
@@ -204,9 +204,6 @@
                                     <div style="min-width: 0;">
                                         <div style="font-weight: 700; color: #0f172a; line-height: 1.25;">{{ $m->name }}</div>
                                         <div class="text-xs text-muted mono">{{ $m->username }}</div>
-                                        @if($m->nik && $m->nik !== $m->username)
-                                            <div class="text-xs text-muted mono">NIK: {{ $m->nik }}</div>
-                                        @endif
                                     </div>
                                 </div>
                             </td>
@@ -272,7 +269,7 @@
                                     <button type="button"
                                             class="btn-icon"
                                             style="color: {{ $m->is_active ? '#475569' : '#d97706' }};"
-                                            onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', '{{ route('admin.mahasiswa.kirim-aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }}, @js($m->jenis_peserta ?? 'mahasiswa'), @js($m->kategoriLatihan->pluck('id')->all()))"
+                                            onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, @js($m->jenis_peserta ?? 'mahasiswa'), @js($m->kategoriLatihan->pluck('id')->all()))"
                                             title="Validasi Aktivasi &amp; Alokasi Kelas">
                                         <i class="ri-shield-check-line"></i>
                                     </button>
@@ -319,9 +316,6 @@
             </div>
 
         <form id="formImpersonateMhs" method="POST" style="display: none;">
-            @csrf
-        </form>
-        <form id="formKirimAktivasiMhs" method="POST" style="display: none;">
             @csrf
         </form>
 
@@ -435,7 +429,7 @@
                     @endforeach
                 </select>
                 <div style="position: relative; flex: 1; min-width: 210px;">
-                    <input type="text" id="impSearchInput" class="form-control" placeholder="Cari NIM, NIK, atau nama pengguna..." oninput="filterLoginSebagai()" style="min-height: 36px; padding-left: 2rem; font-size: 0.84rem;">
+                    <input type="text" id="impSearchInput" class="form-control" placeholder="Cari NIM, No. HP, atau nama pengguna..." oninput="filterLoginSebagai()" style="min-height: 36px; padding-left: 2rem; font-size: 0.84rem;">
                     <i class="ri-search-line" style="position: absolute; left: 0.65rem; top: 50%; transform: translateY(-50%); color: #94a3b8;"></i>
                 </div>
             </div>
@@ -444,7 +438,7 @@
                 @forelse($allMahasiswa as $u)
                     <div class="imp-user-row"
                          data-kelas-id="{{ $u->kelas_id ?? 'none' }}"
-                         data-search="{{ strtolower($u->username . ' ' . ($u->nik ?? '') . ' ' . $u->name . ' ' . ($u->kelas?->nama ?? '')) }}"
+                         data-search="{{ strtolower($u->username . ' ' . $u->name . ' ' . ($u->kelas?->nama ?? '')) }}"
                          style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.9rem; border-bottom: 1px solid #f1f5f9;">
                         <div style="min-width: 0; flex: 1;">
                             <div style="font-weight: 600; color: #1e293b; font-size: 0.88rem;">{{ $u->name }}</div>
@@ -541,9 +535,9 @@
             <div class="modal-body">
                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 1rem; font-size: 0.84rem; line-height: 1.65;">
                     <div><strong>Nama:</strong> <span id="aktNama"></span></div>
-                    <div><strong>NIM / NIK:</strong> <span id="aktUsername" class="mono"></span></div>
+                    <div><strong>NIM / No. HP:</strong> <span id="aktUsername" class="mono"></span></div>
                     <div><strong>No. HP:</strong> <span id="aktNoHp"></span></div>
-                    <div><strong>Email:</strong> <span id="aktEmail"></span> <span id="aktEmailBadge"></span></div>
+                    <div><strong>Email:</strong> <span id="aktEmail"></span></div>
                 </div>
 
                 <div class="form-group">
@@ -572,8 +566,6 @@
                         @endforeach
                     </div>
                 </div>
-
-                <div class="form-group" id="aktForceVerifyWrap" style="display: none;"></div>
 
                 <div class="form-group mb-0">
                     <label class="form-label">Status Akun</label>
@@ -737,16 +729,7 @@
             });
         }
 
-        function kirimUlangAktivasi(url, email) {
-            if (!url) return;
-            if (confirm(`Kirim ulang email konfirmasi aktivasi ke ${email}?`)) {
-                const form = document.getElementById('formKirimAktivasiMhs');
-                form.action = url;
-                form.submit();
-            }
-        }
-
-        function bukaModalAktivasi(url, resendUrl, nama, username, email, noHp, kelasNama, isActive, emailVerified, jenisPeserta, kategoriIds) {
+        function bukaModalAktivasi(url, nama, username, email, noHp, kelasNama, isActive, jenisPeserta, kategoriIds) {
             document.getElementById('formAktivasiMhs').action = url;
             document.getElementById('aktNama').textContent = nama;
             document.getElementById('aktUsername').textContent = username;
@@ -759,13 +742,7 @@
                 cb.checked = ids.includes(Number(cb.value));
             });
 
-            const badge = document.getElementById('aktEmailBadge');
-            if (badge) {
-                badge.innerHTML = '';
-            }
-
             document.getElementById('aktStatusAktif').checked = true;
-
             document.getElementById('modalAktivasiMhs').showModal();
         }
 
