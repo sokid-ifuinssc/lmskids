@@ -96,4 +96,9 @@ class DashboardController extends Controller
             'ujianPerRuang'
         ));
     }
+
+    public function ucapanTerimaKasih()
+    {
+        return view('mahasiswa.ucapan-terima-kasih');
+    }
 }

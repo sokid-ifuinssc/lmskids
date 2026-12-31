@@ -126,6 +126,7 @@ Route::middleware('auth')->group(function () {
         Route::get('ujian/{ujian}/hasil', [Mahasiswa\UjianController::class, 'hasil'])->name('ujian.hasil');
         Route::get('ujian/{ujian}/pembahasan', [Mahasiswa\UjianController::class, 'pembahasan'])->name('ujian.pembahasan');
         Route::get('hasil', [Mahasiswa\HasilController::class, 'index'])->name('hasil');
+        Route::get('ucapan-terima-kasih', [Mahasiswa\DashboardController::class, 'ucapanTerimaKasih'])->name('ucapan-terima-kasih');
     });
 });
 

@@ -217,4 +217,45 @@ class PortalKategoriLatihanTest extends TestCase
             ->assertDontSee('Latihan CAT ASN')
             ->assertDontSee('Latihan CAT Kepemiluan');
     }
+
+    public function test_ucapan_terima_kasih_menu_and_page_accessible_for_mahasiswa_and_peserta_latihan(): void
+    {
+        $this->get(route('mhs.ucapan-terima-kasih'))->assertRedirect(route('login'));
+
+        $kelas = Kelas::create(['nama' => 'IF-4A']);
+        $mhs = User::create([
+            'username' => '2530801099',
+            'name' => 'Mahasiswa Kampus',
+            'role' => 'mahasiswa',
+            'jenis_peserta' => 'mahasiswa',
+            'kelas_id' => $kelas->id,
+            'password' => 'password',
+        ]);
+
+        $peserta = User::create([
+            'username' => '081299990000',
+            'no_hp' => '081299990000',
+            'name' => 'Peserta Pelatihan',
+            'email' => 'latih@example.com',
+            'is_active' => true,
+            'role' => 'mahasiswa',
+            'jenis_peserta' => 'umum',
+            'kelas_id' => $kelas->id,
+            'password' => '081299990000',
+        ]);
+
+        foreach ([$mhs, $peserta] as $user) {
+            $this->actingAs($user)->get(route('mhs.dashboard'))
+                ->assertOk()
+                ->assertSee('Ucapan Terima Kasih')
+                ->assertSee(route('mhs.ucapan-terima-kasih'), false);
+
+            $this->actingAs($user)->get(route('mhs.ucapan-terima-kasih'))
+                ->assertOk()
+                ->assertSee('UMINAH Binti RAJI')
+                ->assertSee('Al-Fatihah')
+                ->assertSee('Nahdlatul Ulama')
+                ->assertSee('أُمِيْنَة بِنْتِ رَاجِي', false);
+        }
+    }
 }

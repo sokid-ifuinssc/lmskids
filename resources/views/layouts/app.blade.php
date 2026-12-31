@@ -146,6 +146,10 @@
                         <i class="ri-user-settings-line"></i>
                         <span>Profil Saya</span>
                     </a>
+                    <a href="{{ route('mhs.ucapan-terima-kasih') }}" class="{{ request()->routeIs('mhs.ucapan-terima-kasih') ? 'active' : '' }}">
+                        <i class="ri-heart-3-line"></i>
+                        <span>Ucapan Terima Kasih</span>
+                    </a>
                 @endif
             </nav>
 
