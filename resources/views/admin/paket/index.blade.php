@@ -128,6 +128,12 @@
                         <td><a href="{{ route('admin.soal.index', ['mk' => $p->id]) }}" class="badge badge-blue">{{ $p->soal_count }} soal</a></td>
                         <td style="text-align: right;">
                             <div class="actions">
+                                <form action="{{ route('admin.paket.duplikat', $p) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Buat paket baru dengan aturan & durasi sama seperti {{ $p->nama }} (tanpa menyalin soalnya)?')">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline" title="Duplikat aturan ke Paket 2/3 baru (bank soal kosong)">
+                                        <i class="ri-file-copy-line" style="color: #0284c7;"></i> Duplikat
+                                    </button>
+                                </form>
                                 <a href="{{ route('admin.soal.template', ['tipe' => $p->kategori, 'mk' => $p->id]) }}" class="btn btn-sm btn-outline" title="Download Template Soal Excel">
                                     <i class="ri-file-download-line" style="color: #0284c7;"></i> Template
                                 </a>

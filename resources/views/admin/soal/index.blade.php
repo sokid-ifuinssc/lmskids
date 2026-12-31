@@ -68,6 +68,12 @@
                         </select>
                     @endif
 
+                    <select name="status_pakai" class="form-select" onchange="this.form.submit()">
+                        <option value="">-- Semua Status Pakai --</option>
+                        <option value="belum" {{ request('status_pakai') === 'belum' ? 'selected' : '' }}>Belum Dipakai di Ujian</option>
+                        <option value="sudah" {{ request('status_pakai') === 'sudah' ? 'selected' : '' }}>Sudah Dipakai di Ujian</option>
+                    </select>
+
                     <div class="search">
                         <i class="ri-search-line"></i>
                         <input type="text" name="q" class="form-control" placeholder="Cari pertanyaan..." value="{{ request('q') }}">
@@ -210,7 +216,14 @@
                                     <span class="badge" style="background: #f1f5f9; font-weight: 700;">{{ $s->bobot }}</span>
                                 </td>
                                 <td style="text-align: center;">
-                                    <span class="text-xs">{{ $s->ujian_count }} Ujian</span>
+                                    @if($s->ujian_count > 0)
+                                        <span class="badge badge-amber" title="{{ $s->ujian->pluck('judul')->join(', ') }}">{{ $s->ujian_count }} Ujian</span>
+                                        <div class="text-xs text-muted" style="margin-top: 2px; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $s->ujian->pluck('kode')->join(', ') }}">
+                                            {{ $s->ujian->pluck('kode')->join(', ') }}
+                                        </div>
+                                    @else
+                                        <span class="badge badge-green" style="font-size: 0.68rem;">Belum</span>
+                                    @endif
                                 </td>
                                 <td style="text-align: right;">
                                     <div class="actions">
@@ -342,6 +355,14 @@
                     <div class="text-xs text-muted" style="margin-top: 0.25rem;">Format didukung: .xlsx atau .xls (Maks 15MB, mendukung gambar tersemat di .xlsx)</div>
                     <div class="fname" id="fileSoalName"></div>
                     <input type="file" name="file" id="fileSoal" accept=".xlsx,.xls,.csv" required onchange="displayFilename(this, 'fileSoalName')">
+                </div>
+
+                <!-- Opsi Cegah Duplikat -->
+                <div style="margin-top: 1rem; padding: 0.65rem 0.9rem; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;">
+                    <label class="check text-xs" style="color: #92400e;">
+                        <input type="checkbox" name="lewati_duplikat" value="1">
+                        <span><strong>Lewati soal duplikat</strong> jika teks pertanyaan sama persis dengan yang sudah ada di kategori ini (Paket 1/2/dst.)</span>
+                    </label>
                 </div>
 
                 <!-- Download Template Button -->

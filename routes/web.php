@@ -77,6 +77,7 @@ Route::middleware('auth')->group(function () {
         Route::put('kategori-latihan/{kategori}', [Admin\PaketController::class, 'updateKategori'])->name('kategori.update');
         Route::delete('kategori-latihan/{kategori}', [Admin\PaketController::class, 'destroyKategori'])->name('kategori.destroy');
         Route::post('paket/siapkan', [Admin\PaketController::class, 'siapkan'])->name('paket.siapkan');
+        Route::post('paket/{paket}/duplikat', [Admin\PaketController::class, 'duplikat'])->name('paket.duplikat');
         Route::resource('paket', Admin\PaketController::class)->except(['show'])->parameters(['paket' => 'paket']);
 
         // Bank soal

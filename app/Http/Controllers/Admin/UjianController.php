@@ -191,11 +191,12 @@ class UjianController extends Controller
         // User juga bisa mengganti pilihan jika ingin mengambil dari bank soal MK lain (misal: Cyberculture).
         $selectedMk = $request->get('mk', (string) $ujian->mata_kuliah_id);
 
-        $bankQuery = Soal::with(['mataKuliah', 'passage'])
+        $bankQuery = Soal::with(['mataKuliah', 'passage', 'ujian:id,kode,judul'])
             ->whereNotIn('id', $terpasang)
             ->whereIn('mata_kuliah_id', $selectedMk === 'all' ? $mkList->pluck('id') : [$selectedMk])
             ->when($request->subtes, fn ($q, $v) => $q->where('subtes', $v))
             ->when($request->tipe, fn ($q, $v) => $q->where('tipe', $v))
+            ->when($request->boolean('belum_dipakai'), fn ($q) => $q->whereDoesntHave('ujian', fn ($u) => $u->where('ujian.id', '!=', $ujian->id)))
             ->when($request->q, fn ($q, $v) => $q->where('pertanyaan', 'like', "%$v%"));
 
         $bank = $bankQuery->latest()->get();
@@ -240,20 +241,24 @@ class UjianController extends Controller
             'jumlah_essay' => 'nullable|integer|min:0|max:100',
             'komposisi' => 'nullable|array',
             'komposisi.*' => 'nullable|integer|min:0|max:300',
+            'kecualikan_terpakai' => 'nullable|boolean',
         ]);
+        $kecualikanTerpakai = $request->boolean('kecualikan_terpakai');
         if ($ujian->isPaket()) {
-            return $this->generatePerSubtes($ujian, $data);
+            return $this->generatePerSubtes($ujian, $data, $kecualikanTerpakai);
         }
         $targetMkId = $data['mata_kuliah_id'] ?? $ujian->mata_kuliah_id;
         $terpasang = $ujian->soal()->pluck('soal.id');
 
-        $pick = function ($tipe, $n) use ($targetMkId, $terpasang) {
+        $pick = function ($tipe, $n) use ($targetMkId, $terpasang, $kecualikanTerpakai, $ujian) {
             if ($n <= 0) {
                 return [];
             }
 
             return Soal::where('mata_kuliah_id', $targetMkId)->where('tipe', $tipe)
-                ->whereNotIn('id', $terpasang)->inRandomOrder()->limit($n)->pluck('id')->all();
+                ->whereNotIn('id', $terpasang)
+                ->when($kecualikanTerpakai, fn ($q) => $q->whereDoesntHave('ujian', fn ($u) => $u->where('ujian.id', '!=', $ujian->id)))
+                ->inRandomOrder()->limit($n)->pluck('id')->all();
         };
 
         $ids = array_merge($pick('pg', (int) ($data['jumlah_pg'] ?? 0)), $pick('essay', (int) ($data['jumlah_essay'] ?? 0)));
@@ -263,7 +268,7 @@ class UjianController extends Controller
     }
 
     /** Ambil acak dari bank soal sesuai jumlah per subtes/topik. */
-    private function generatePerSubtes(Ujian $ujian, array $data)
+    private function generatePerSubtes(Ujian $ujian, array $data, bool $kecualikanTerpakai = false)
     {
         $mkId = $data['mata_kuliah_id'] ?? $ujian->mata_kuliah_id;
         $terpasang = $ujian->soal()->pluck('soal.id');
@@ -275,7 +280,9 @@ class UjianController extends Controller
                 continue;
             }
             $ambil = Soal::where('mata_kuliah_id', $mkId)->where('subtes', $a['nama'])
-                ->whereNotIn('id', $terpasang)->inRandomOrder()->limit($n)->pluck('id')->all();
+                ->whereNotIn('id', $terpasang)
+                ->when($kecualikanTerpakai, fn ($q) => $q->whereDoesntHave('ujian', fn ($u) => $u->where('ujian.id', '!=', $ujian->id)))
+                ->inRandomOrder()->limit($n)->pluck('id')->all();
             if (count($ambil) < $n) {
                 $kurang[] = $a['nama'] . ' kurang ' . ($n - count($ambil)) . ' soal';
             }

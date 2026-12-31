@@ -26,11 +26,13 @@ class SoalController extends Controller
             ?? JenisTes::KULIAH;
         $mkList = MataKuliah::kategori($kategori)->withCount('soal')->orderBy('nama')->get();
 
-        $soal = Soal::with(['mataKuliah', 'passage'])->withCount('ujian')
+        $soal = Soal::with(['mataKuliah', 'passage', 'ujian:id,kode,judul'])->withCount('ujian')
             ->whereIn('mata_kuliah_id', $mkList->pluck('id'))
             ->when($request->subtes, fn ($q, $v) => $q->where('subtes', $v))
             ->when($request->mk, fn ($q, $v) => $q->where('mata_kuliah_id', $v))
             ->when($request->tipe, fn ($q, $v) => $q->where('tipe', $v))
+            ->when($request->status_pakai === 'belum', fn ($q) => $q->doesntHave('ujian'))
+            ->when($request->status_pakai === 'sudah', fn ($q) => $q->has('ujian'))
             ->when($request->q, fn ($q, $v) => $q->where(fn ($w) => $w
                 ->where('pertanyaan', 'like', "%$v%")
                 ->orWhereHas('passage', fn ($p) => $p->where('content', 'like', "%$v%"))))
@@ -522,16 +524,44 @@ class SoalController extends Controller
             return back()->with('error', 'Gagal membaca file: ' . $e->getMessage());
         }
 
-        $masuk = $lewati = $jumlahGambar = 0;
+        $masuk = $lewati = $duplikat = $jumlahGambar = 0;
         $ids = [];
         $savedFiles = [];
+        $lewatiDuplikat = $request->boolean('lewati_duplikat');
+        $normTeks = fn (string $t) => mb_strtolower(trim(preg_replace('/\s+/', ' ', strip_tags($t))));
+        $existingTexts = [];
+        if ($lewatiDuplikat) {
+            Soal::whereHas('mataKuliah', fn ($q) => $q->where('kategori', $paket->kategori))
+                ->pluck('pertanyaan')
+                ->each(function ($t) use (&$existingTexts, $normTeks) {
+                    $key = $normTeks((string) $t);
+                    if ($key !== '') {
+                        $existingTexts[$key] = true;
+                    }
+                });
+        }
+
         try {
-            DB::transaction(function () use ($rows, $tipe, $request, &$masuk, &$lewati, &$ids, &$jumlahGambar, &$savedFiles) {
+            DB::transaction(function () use ($rows, $tipe, $request, $lewatiDuplikat, $normTeks, &$existingTexts, &$masuk, &$lewati, &$duplikat, &$ids, &$jumlahGambar, &$savedFiles) {
                 foreach ($rows as $r) {
                     $rowSaved = [];
                     $imgInfo = self::simpanGambarExcel($r['_images'] ?? [], $rowSaved);
                     $gambarSoal = $imgInfo['gambar'];
                     $opsiGambar = $imgInfo['opsi_gambar'];
+
+                    $teksPertanyaan = trim((string) ($r['pertanyaan'] ?? ''));
+                    if ($teksPertanyaan === '' && $gambarSoal === null) {
+                        self::hapusDaftarFile($rowSaved);
+                        $lewati++;
+                        continue;
+                    }
+
+                    $normKey = $normTeks($teksPertanyaan);
+                    if ($lewatiDuplikat && $normKey !== '' && isset($existingTexts[$normKey])) {
+                        self::hapusDaftarFile($rowSaved);
+                        $duplikat++;
+                        continue;
+                    }
 
                     $bobot = max(1, (int) ($r['bobot'] ?? 1) ?: 1);
                     $wacanaText = trim(HtmlSoal::sanitasi((string) ($r['wacana'] ?? '')));
@@ -544,13 +574,6 @@ class SoalController extends Controller
                     }
                     $videoUrl = trim((string) ($r['video_url'] ?? ''));
                     $videoUrl = ($videoUrl !== '' && filter_var($videoUrl, FILTER_VALIDATE_URL)) ? mb_substr($videoUrl, 0, 255) : null;
-
-                    $teksPertanyaan = trim((string) ($r['pertanyaan'] ?? ''));
-                    if ($teksPertanyaan === '' && $gambarSoal === null) {
-                        self::hapusDaftarFile($rowSaved);
-                        $lewati++;
-                        continue;
-                    }
 
                     if ($tipe === 'pg') {
                         $kunci = strtoupper(trim($r['kunci'] ?? ''));
@@ -594,6 +617,9 @@ class SoalController extends Controller
 
                     $savedFiles = array_merge($savedFiles, $rowSaved);
                     $jumlahGambar += count($rowSaved);
+                    if ($normKey !== '') {
+                        $existingTexts[$normKey] = true;
+                    }
                     $ids[] = $soal->id;
                     $masuk++;
                 }
@@ -616,11 +642,12 @@ class SoalController extends Controller
         }
 
         $infoGambar = $jumlahGambar > 0 ? " ($jumlahGambar gambar tersemat ikut tersimpan)" : '';
+        $infoDup = $duplikat > 0 ? ", $duplikat duplikat dilewati" : '';
 
-        return back()->with('success', "Import selesai: $masuk soal masuk ke bank soal" . ($request->ujian_id ? ' & ujian' : '') . "$infoGambar, $lewati baris dilewati.");
+        return back()->with('success', "Import selesai: $masuk soal masuk ke bank soal" . ($request->ujian_id ? ' & ujian' : '') . "$infoGambar$infoDup, $lewati baris dilewati.");
     }
 
-    /** Import soal CPNS/kepemiluan (mendukung gambar tersemat). Bila ada baris salah, tidak ada yang disimpan dan file gambar dibersihkan. */
+    /** Import soal CPNS/kepemiluan (mendukung gambar tersemat & deteksi duplikat opsional). Bila ada baris salah, tidak ada yang disimpan dan file gambar dibersihkan. */
     private function importPaket(Request $request, ExcelService $excel, MataKuliah $paket)
     {
         try {
@@ -632,13 +659,33 @@ class SoalController extends Controller
         $subtes = collect($paket->daftarSubtes())->keyBy(fn ($n) => mb_strtolower($n));
         $huruf = ['a', 'b', 'c', 'd', 'e'];
         $siap = $salah = $savedFiles = [];
-        $jumlahGambar = 0;
+        $jumlahGambar = $duplikat = 0;
+
+        $lewatiDuplikat = $request->boolean('lewati_duplikat');
+        $normTeks = fn (string $t) => mb_strtolower(trim(preg_replace('/\s+/', ' ', strip_tags($t))));
+        $existingTexts = [];
+        if ($lewatiDuplikat) {
+            Soal::whereHas('mataKuliah', fn ($q) => $q->where('kategori', $paket->kategori))
+                ->pluck('pertanyaan')
+                ->each(function ($t) use (&$existingTexts, $normTeks) {
+                    $key = $normTeks((string) $t);
+                    if ($key !== '') {
+                        $existingTexts[$key] = true;
+                    }
+                });
+        }
 
         foreach ($rows as $i => $r) {
             $g = fn ($k) => trim((string) ($r[$k] ?? ''));
             $rowImages = $r['_images'] ?? [];
             $punyaGambarSoal = ! empty($rowImages['gambar']) || ! empty($rowImages['pertanyaan']);
             $punyaGambarOpsi = fn (string $h) => ! empty($rowImages['gambar_' . $h]) || ! empty($rowImages[$h]);
+
+            $normKey = $normTeks($g('pertanyaan'));
+            if ($lewatiDuplikat && $normKey !== '' && isset($existingTexts[$normKey])) {
+                $duplikat++;
+                continue;
+            }
 
             $masalah = [];
             $namaSubtes = $subtes->get(mb_strtolower($g('subtes')));
@@ -675,6 +722,9 @@ class SoalController extends Controller
             $imgInfo = self::simpanGambarExcel($rowImages, $rowSaved);
             $savedFiles = array_merge($savedFiles, $rowSaved);
             $jumlahGambar += count($rowSaved);
+            if ($normKey !== '') {
+                $existingTexts[$normKey] = true;
+            }
 
             $bawaan = JenisTes::isSkdCpns($paket->kategori) ? 5 : 1;
             $siap[] = [
@@ -699,8 +749,22 @@ class SoalController extends Controller
             return back()->withErrors(array_merge(['Import dibatalkan, belum ada soal yang disimpan. Perbaiki baris berikut:'], $tampil));
         }
 
+        $ujian = $request->ujian_id ? Ujian::find($request->ujian_id) : null;
         try {
-            DB::transaction(fn () => array_map(fn ($d) => Soal::create($d), $siap));
+            DB::transaction(function () use ($siap, $ujian) {
+                $createdIds = [];
+                foreach ($siap as $d) {
+                    $createdIds[] = Soal::create($d)->id;
+                }
+                if ($ujian && $createdIds) {
+                    $start = (int) $ujian->soal()->max('ujian_soal.urutan');
+                    $attach = [];
+                    foreach ($createdIds as $i => $id) {
+                        $attach[$id] = ['urutan' => $start + $i + 1];
+                    }
+                    $ujian->soal()->syncWithoutDetaching($attach);
+                }
+            });
         } catch (\Throwable $e) {
             self::hapusDaftarFile($savedFiles);
 
@@ -708,8 +772,14 @@ class SoalController extends Controller
         }
 
         $infoGambar = $jumlahGambar > 0 ? " ($jumlahGambar gambar tersemat ikut tersimpan)" : '';
+        $infoDup = $duplikat > 0 ? ", $duplikat duplikat dilewati" : '';
+
+        if ($ujian) {
+            return redirect()->route('admin.ujian.soal', $ujian)
+                ->with('success', count($siap) . " soal masuk ke bank soal {$paket->nama} & langsung terpasang ke ujian{$infoGambar}{$infoDup}.");
+        }
 
         return redirect()->route('admin.soal.index', ['mk' => $paket->id])
-            ->with('success', count($siap) . " soal masuk ke bank soal {$paket->nama}{$infoGambar}.");
+            ->with('success', count($siap) . " soal masuk ke bank soal {$paket->nama}{$infoGambar}{$infoDup}.");
     }
 }

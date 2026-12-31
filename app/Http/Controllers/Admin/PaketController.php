@@ -168,6 +168,33 @@ class PaketController extends Controller
         return back()->with('success', 'Paket beserta bank soalnya dihapus.');
     }
 
+    /** Duplikat struktur paket (kategori, aturan subtes, durasi) tanpa menyalin soalnya agar Paket 2/3 siap di-import terpisah. */
+    public function duplikat(MataKuliah $paket)
+    {
+        abort_unless($paket->isPaket(), 404);
+
+        $baseKode = preg_replace('/-P\d+$/i', '', $paket->kode);
+        $baseNama = preg_replace('/\s*\(Paket\s*\d+\)|\s*-\s*Paket\s*\d+|\s*Paket\s*\d+$/i', '', trim($paket->nama));
+        $nomor = 2;
+        do {
+            $kodeBaru = mb_substr(strtoupper($baseKode) . '-P' . $nomor, 0, 30);
+            $nomor++;
+        } while (MataKuliah::where('kode', $kodeBaru)->exists());
+
+        $suffixAngka = $nomor - 1;
+        $baru = MataKuliah::create([
+            'kode' => $kodeBaru,
+            'nama' => trim($baseNama) . " Paket {$suffixAngka}",
+            'sks' => $paket->sks,
+            'kategori' => $paket->kategori,
+            'aturan' => $paket->aturan,
+            'durasi_bawaan' => $paket->durasi_bawaan,
+        ]);
+
+        return redirect()->route('admin.paket.index')
+            ->with('success', "Paket baru \"{$baru->nama}\" ({$baru->kode}) berhasil dibuat dengan aturan yang sama tanpa menyalin soal. Silakan import soal baru khusus paket ini.");
+    }
+
     private function validated(Request $request, ?MataKuliah $paket = null): array
     {
         $validSlugs = KategoriLatihan::pluck('slug')->all();

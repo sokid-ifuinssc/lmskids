@@ -30,6 +30,9 @@
                 <a href="{{ route('admin.ujian.preview', $ujian) }}" class="btn btn-soft btn-sm">
                     <i class="ri-eye-line"></i> Pratinjau Ujian
                 </a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalImportSoalUjian').showModal()" title="Import Excel langsung ke bank soal &amp; pasang ke ujian ini">
+                    <i class="ri-file-excel-2-line" style="color: #10b981;"></i> Import Excel
+                </button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modalGenerate').showModal()">
                     <i class="ri-magic-line" style="color: #8b5cf6;"></i> Generate Acak dari Bank
                 </button>
@@ -273,17 +276,23 @@
                     </div>
 
                     <!-- Filter Pencarian & Tipe -->
-                    <div style="display: flex; gap: 0.4rem;">
-                        <input type="text" name="q" class="form-control" placeholder="Cari pertanyaan di bank soal..." value="{{ request('q') }}" style="min-height: 34px; font-size: 0.82rem; background: #fff;">
-                        <select name="tipe" class="form-select" style="min-height: 34px; font-size: 0.82rem; width: 110px; background: #fff;" onchange="this.form.submit()">
-                            <option value="">Semua Tipe</option>
-                            <option value="pg" {{ request('tipe') === 'pg' ? 'selected' : '' }}>PG</option>
-                            <option value="essay" {{ request('tipe') === 'essay' ? 'selected' : '' }}>Essay</option>
-                        </select>
+                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+                        <input type="text" name="q" class="form-control" placeholder="Cari pertanyaan di bank soal..." value="{{ request('q') }}" style="min-height: 34px; font-size: 0.82rem; background: #fff; flex: 1; min-width: 150px;">
+                        @if(!$ujian->isPaket())
+                            <select name="tipe" class="form-select" style="min-height: 34px; font-size: 0.82rem; width: 110px; background: #fff;" onchange="this.form.submit()">
+                                <option value="">Semua Tipe</option>
+                                <option value="pg" {{ request('tipe') === 'pg' ? 'selected' : '' }}>PG</option>
+                                <option value="essay" {{ request('tipe') === 'essay' ? 'selected' : '' }}>Essay</option>
+                            </select>
+                        @endif
+                        <label class="check text-xs" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.35rem 0.6rem; min-height: 34px;">
+                            <input type="checkbox" name="belum_dipakai" value="1" {{ request()->boolean('belum_dipakai') ? 'checked' : '' }} onchange="this.form.submit()">
+                            <span>Belum dipakai di ujian lain</span>
+                        </label>
                         <button type="submit" class="btn btn-sm btn-outline" style="padding: 0 0.75rem;">
                             <i class="ri-search-line"></i> Cari
                         </button>
-                        @if(request('q') || request('tipe') || (request()->has('mk') && request('mk') != $ujian->mata_kuliah_id))
+                        @if(request('q') || request('tipe') || request()->boolean('belum_dipakai') || (request()->has('mk') && request('mk') != $ujian->mata_kuliah_id))
                             <a href="{{ route('admin.ujian.soal', $ujian) }}" class="btn btn-sm btn-ghost" title="Reset ke Mata Kuliah Ujian Ini">
                                 <i class="ri-refresh-line"></i>
                             </a>
@@ -314,6 +323,14 @@
                                             @if($b->passage_id)<span class="badge badge-blue" style="font-size: 0.66rem;"><i class="ri-article-line"></i> Wacana #{{ $b->passage_id }}</span>@endif
                                             @if($b->gambar || $b->hasGambarOpsi())<span class="badge badge-green" style="font-size: 0.66rem;"><i class="ri-image-line"></i> Gambar</span>@endif
                                             @if($b->video_url)<span class="badge badge-red" style="font-size: 0.66rem;"><i class="ri-youtube-line"></i> Video</span>@endif
+                                            @php
+                                                $dipakaiLain = $b->ujian->where('id', '!=', $ujian->id);
+                                            @endphp
+                                            @if($dipakaiLain->isNotEmpty())
+                                                <span class="badge badge-amber" style="font-size: 0.66rem;" title="Sudah dipakai di: {{ $dipakaiLain->pluck('judul')->join(', ') }}">
+                                                    <i class="ri-links-line"></i> Dipakai: {{ $dipakaiLain->pluck('kode')->join(', ') }}
+                                                </span>
+                                            @endif
                                             <span class="text-xs text-muted">Bobot: {{ $b->bobot }}</span>
                                             <a href="{{ route('admin.soal.preview', $b) }}" class="text-xs" style="color: #0284c7; font-weight: 600; margin-left: auto;" onclick="event.stopPropagation();" title="Preview Soal">
                                                 <i class="ri-eye-line"></i> Preview
@@ -346,6 +363,61 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal Import Soal Excel Langsung ke Ujian Ini -->
+    <dialog class="modal modal-lg" id="modalImportSoalUjian">
+        <div class="modal-header">
+            <h3><i class="ri-file-excel-fill" style="color: #10b981;"></i> Import Excel Langsung ke Ujian Ini</h3>
+            <button type="button" class="btn-icon" onclick="this.closest('dialog').close()">&times;</button>
+        </div>
+        <form action="{{ route('admin.soal.import') }}" method="POST" enctype="multipart/form-data">
+            @csrf
+            <input type="hidden" name="mata_kuliah_id" value="{{ $ujian->mata_kuliah_id }}">
+            <input type="hidden" name="ujian_id" value="{{ $ujian->id }}">
+            <div class="modal-body">
+                <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 0.75rem 0.95rem; margin-bottom: 1rem; font-size: 0.84rem; color: #0c4a6e;">
+                    Soal akan masuk ke bank soal <strong>{{ $ujian->mataKuliah->nama }} ({{ $ujian->mataKuliah->kode }})</strong> dan <strong>langsung terpasang ke ujian "{{ $ujian->judul }}"</strong>. Mendukung gambar tersemat di file <code>.xlsx</code>.
+                </div>
+
+                @if($ujian->isPaket())
+                    <input type="hidden" name="tipe" value="paket">
+                @else
+                    <div class="form-group">
+                        <label class="form-label">Tipe Soal <span class="req">*</span></label>
+                        <select name="tipe" class="form-select">
+                            <option value="pg">Pilihan Ganda (PG)</option>
+                            <option value="essay">Essay (Kata Kunci)</option>
+                        </select>
+                    </div>
+                @endif
+
+                <div class="form-group">
+                    <label class="form-label">File Excel (.xlsx / .xls / .csv, maks 15MB) <span class="req">*</span></label>
+                    <input type="file" name="file" class="form-control" accept=".xlsx,.xls,.csv" required>
+                    <div class="form-hint">
+                        Download template:
+                        @if($ujian->isPaket())
+                            <a href="{{ route('admin.soal.template', ['tipe' => $ujian->kategori, 'mk' => $ujian->mata_kuliah_id]) }}">Template {{ \App\Support\JenisTes::label($ujian->kategori) }} ({{ $ujian->mataKuliah->kode }})</a>
+                        @else
+                            <a href="{{ route('admin.soal.template', 'pg') }}">Template PG</a> &bull;
+                            <a href="{{ route('admin.soal.template', 'essay') }}">Template Essay</a>
+                        @endif
+                    </div>
+                </div>
+
+                <div style="padding: 0.65rem 0.85rem; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;">
+                    <label class="check text-xs" style="color: #92400e;">
+                        <input type="checkbox" name="lewati_duplikat" value="1">
+                        <span><strong>Lewati soal duplikat</strong> jika teks pertanyaan sama persis dengan yang sudah ada di kategori ini</span>
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Batal</button>
+                <button type="submit" class="btn btn-primary"><i class="ri-upload-2-line"></i> Upload &amp; Pasang ke Ujian</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- Modal Generate Acak dari Bank Soal -->
     <dialog class="modal" id="modalGenerate">
@@ -401,6 +473,13 @@
                     <input type="number" name="jumlah_essay" class="form-control" value="{{ min(2, $sisaEssay) }}" min="0" max="{{ $sisaEssay }}">
                 </div>
                 @endif
+
+                <div class="form-group mb-0" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 0.65rem 0.85rem;">
+                    <label class="check text-xs" style="color: #166534;">
+                        <input type="checkbox" name="kecualikan_terpakai" value="1" checked>
+                        <span><strong>Kecualikan soal yang sudah dipakai di ujian lain</strong> (agar Paket 1, Paket 2, dst. tidak bentrok)</span>
+                    </label>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Batal</button>
