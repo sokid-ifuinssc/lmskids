@@ -221,4 +221,95 @@ class RegistrasiAktivasiTest extends TestCase
 
         $this->assertGuest();
     }
+
+    public function test_admin_can_resend_activation_email_individually_and_in_bulk(): void
+    {
+        Mail::fake();
+
+        $admin = User::create([
+            'username' => 'admin02',
+            'name' => 'Admin Mail',
+            'role' => 'admin',
+            'password' => 'password',
+        ]);
+
+        $unverified1 = User::create([
+            'username' => '3201012345670010',
+            'nik' => '3201012345670010',
+            'name' => 'Belum Verif Satu',
+            'no_hp' => '081200000010',
+            'email' => 'belum1@example.com',
+            'email_verified_at' => null,
+            'is_active' => false,
+            'activation_token' => null,
+            'role' => 'mahasiswa',
+            'password' => '081200000010',
+        ]);
+
+        $unverified2 = User::create([
+            'username' => '3201012345670011',
+            'nik' => '3201012345670011',
+            'name' => 'Belum Verif Dua',
+            'no_hp' => '081200000011',
+            'email' => 'belum2@example.com',
+            'email_verified_at' => null,
+            'is_active' => false,
+            'activation_token' => 'token-sudah-ada',
+            'role' => 'mahasiswa',
+            'password' => '081200000011',
+        ]);
+
+        $verified = User::create([
+            'username' => '3201012345670012',
+            'nik' => '3201012345670012',
+            'name' => 'Sudah Verif',
+            'no_hp' => '081200000012',
+            'email' => 'sudah@example.com',
+            'email_verified_at' => now(),
+            'is_active' => true,
+            'role' => 'mahasiswa',
+            'password' => '081200000012',
+        ]);
+
+        $noEmail = User::create([
+            'username' => '2530801999',
+            'name' => 'Tanpa Email',
+            'role' => 'mahasiswa',
+            'password' => '123456',
+        ]);
+
+        // Halaman admin menampilkan tombol kirim ulang & kirim massal
+        $this->actingAs($admin)->get(route('admin.mahasiswa.index'))
+            ->assertOk()
+            ->assertSee('Kirim Aktivasi (2)')
+            ->assertSee('Kirim Ulang');
+
+        // Kirim ulang satu pengguna (otomatis membuat activation_token baru bila kosong)
+        $this->actingAs($admin)->post(route('admin.mahasiswa.kirim-aktivasi', $unverified1))
+            ->assertSessionHas('success');
+
+        $unverified1->refresh();
+        $this->assertNotEmpty($unverified1->activation_token);
+        Mail::assertSent(KonfirmasiAktivasiAkun::class, fn ($m) => $m->hasTo('belum1@example.com'));
+
+        // Pengguna sudah terverifikasi / tanpa email ditolak dengan pesan jelas
+        $this->actingAs($admin)->post(route('admin.mahasiswa.kirim-aktivasi', $verified))
+            ->assertSessionHas('warning');
+        $this->actingAs($admin)->post(route('admin.mahasiswa.kirim-aktivasi', $noEmail))
+            ->assertSessionHas('error');
+
+        // Kirim ulang massal hanya mengirim ke 2 pengguna yang belum verifikasi email
+        Mail::fake();
+        $this->actingAs($admin)->post(route('admin.mahasiswa.kirim-aktivasi-massal'))
+            ->assertSessionHas('success');
+
+        Mail::assertSent(KonfirmasiAktivasiAkun::class, 2);
+        Mail::assertSent(KonfirmasiAktivasiAkun::class, fn ($m) => $m->hasTo('belum1@example.com'));
+        Mail::assertSent(KonfirmasiAktivasiAkun::class, fn ($m) => $m->hasTo('belum2@example.com'));
+        Mail::assertNotSent(KonfirmasiAktivasiAkun::class, fn ($m) => $m->hasTo('sudah@example.com'));
+
+        // Non-admin tidak boleh mengakses
+        $this->actingAs($verified)->post(route('admin.mahasiswa.kirim-aktivasi', $unverified2))
+            ->assertRedirect(route('mhs.dashboard'));
+    }
 }

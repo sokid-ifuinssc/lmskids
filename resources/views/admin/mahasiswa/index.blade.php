@@ -106,6 +106,17 @@
             </div>
 
             <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+                @if(($unverifiedEmailCount ?? 0) > 0)
+                    <form action="{{ route('admin.mahasiswa.kirim-aktivasi-massal') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Kirim ulang email konfirmasi aktivasi ke semua {{ $unverifiedEmailCount }} pengguna yang belum verifikasi email?')">
+                        @csrf
+                        @if(request('kelas'))
+                            <input type="hidden" name="kelas" value="{{ request('kelas') }}">
+                        @endif
+                        <button type="submit" class="btn btn-outline btn-sm" style="color: #b91c1c; border-color: #fca5a5; background: #fef2f2;" title="Kirim ulang email konfirmasi aktivasi ke pengguna yang belum verifikasi">
+                            <i class="ri-mail-send-line"></i> Kirim Aktivasi ({{ $unverifiedEmailCount }})
+                        </button>
+                    </form>
+                @endif
                 <button type="button" class="btn btn-outline btn-sm" style="color: #0369a1; border-color: #bae6fd; background: #f0f9ff;" onclick="document.getElementById('modalLoginSebagai').showModal()" title="Pilih pengguna dan masuk sebagai pengguna tersebut">
                     <i class="ri-user-shared-line"></i> Login Sebagai
                 </button>
@@ -269,6 +280,12 @@
                                             <span class="text-xs" style="color: #15803d;"><i class="ri-mail-check-line"></i> Email OK</span>
                                         @else
                                             <span class="text-xs" style="color: #b91c1c;"><i class="ri-mail-close-line"></i> Belum Verifikasi</span>
+                                            <button type="button"
+                                                    onclick="kirimUlangAktivasi('{{ route('admin.mahasiswa.kirim-aktivasi', $m) }}', @js($m->email))"
+                                                    style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 6px; padding: 0.12rem 0.45rem; font-size: 0.7rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;"
+                                                    title="Kirim ulang link konfirmasi aktivasi ke {{ $m->email }}">
+                                                <i class="ri-mail-send-line"></i> Kirim Ulang
+                                            </button>
                                         @endif
                                     @endif
                                 </div>
@@ -278,7 +295,7 @@
                                     <button type="button"
                                             class="btn-icon"
                                             style="color: {{ $m->is_active ? '#475569' : '#d97706' }};"
-                                            onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }}, @js($m->jenis_peserta ?? 'mahasiswa'), @js($m->kategoriLatihan->pluck('id')->all()))"
+                                            onclick="bukaModalAktivasi('{{ route('admin.mahasiswa.aktivasi', $m) }}', '{{ route('admin.mahasiswa.kirim-aktivasi', $m) }}', @js($m->name), @js($m->username), @js($m->email ?? '-'), @js($m->no_hp ?? '-'), @js($m->kelas?->nama ?? ''), {{ $m->is_active ? 'true' : 'false' }}, {{ $m->email ? ($m->email_verified_at ? 'true' : 'false') : 'true' }}, @js($m->jenis_peserta ?? 'mahasiswa'), @js($m->kategoriLatihan->pluck('id')->all()))"
                                             title="Validasi Aktivasi &amp; Alokasi Kelas">
                                         <i class="ri-shield-check-line"></i>
                                     </button>
@@ -325,6 +342,9 @@
             </div>
 
         <form id="formImpersonateMhs" method="POST" style="display: none;">
+            @csrf
+        </form>
+        <form id="formKirimAktivasiMhs" method="POST" style="display: none;">
             @csrf
         </form>
 
@@ -526,6 +546,12 @@
                 </div>
 
                 <div class="form-group" id="aktForceVerifyWrap" style="display: none;">
+                    <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 0.65rem 0.85rem; margin-bottom: 0.55rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                        <span class="text-xs" style="color: #991b1b;">Peserta belum menerima atau belum mengklik email aktivasi?</span>
+                        <button type="button" id="btnAktKirimUlang" class="btn btn-sm btn-outline" style="color: #b91c1c; border-color: #fca5a5; background: #fff; min-height: 30px;">
+                            <i class="ri-mail-send-line"></i> Kirim Ulang Email
+                        </button>
+                    </div>
                     <label class="check">
                         <input type="checkbox" name="force_verify_email" value="1" id="aktForceVerify">
                         <span style="font-size: 0.84rem;">Tandai email sudah terkonfirmasi secara manual oleh Admin</span>
@@ -694,7 +720,16 @@
             });
         }
 
-        function bukaModalAktivasi(url, nama, username, email, noHp, kelasNama, isActive, emailVerified, jenisPeserta, kategoriIds) {
+        function kirimUlangAktivasi(url, email) {
+            if (!url) return;
+            if (confirm(`Kirim ulang email konfirmasi aktivasi ke ${email}?`)) {
+                const form = document.getElementById('formKirimAktivasiMhs');
+                form.action = url;
+                form.submit();
+            }
+        }
+
+        function bukaModalAktivasi(url, resendUrl, nama, username, email, noHp, kelasNama, isActive, emailVerified, jenisPeserta, kategoriIds) {
             document.getElementById('formAktivasiMhs').action = url;
             document.getElementById('aktNama').textContent = nama;
             document.getElementById('aktUsername').textContent = username;
@@ -710,7 +745,11 @@
             const badge = document.getElementById('aktEmailBadge');
             const verifyWrap = document.getElementById('aktForceVerifyWrap');
             const verifyCb = document.getElementById('aktForceVerify');
+            const btnResend = document.getElementById('btnAktKirimUlang');
             verifyCb.checked = false;
+            if (btnResend) {
+                btnResend.onclick = () => kirimUlangAktivasi(resendUrl, email);
+            }
 
             if (email && email !== '-') {
                 if (emailVerified) {

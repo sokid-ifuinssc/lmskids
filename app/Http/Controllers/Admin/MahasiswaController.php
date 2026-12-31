@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\AkunDiaktifkanAdmin;
+use App\Mail\KonfirmasiAktivasiAkun;
 use App\Models\ActivityLog;
 use App\Models\KategoriLatihan;
 use App\Models\Kelas;
@@ -62,6 +63,7 @@ class MahasiswaController extends Controller
     {
         $kelasList = Kelas::withCount('mahasiswa')->orderBy('nama')->get();
         $pendingCount = User::mahasiswa()->where('is_active', false)->count();
+        $unverifiedEmailCount = User::mahasiswa()->whereNotNull('email')->whereNull('email_verified_at')->count();
         $tanpaKelasCount = User::mahasiswa()->whereNull('kelas_id')->count();
         $mahasiswaKampusCount = User::mahasiswa()->where('jenis_peserta', '!=', 'umum')->count();
         $pesertaUmumCount = User::mahasiswa()->where('jenis_peserta', 'umum')->count();
@@ -86,6 +88,7 @@ class MahasiswaController extends Controller
             'kelasList',
             'kategoriLatihanList',
             'pendingCount',
+            'unverifiedEmailCount',
             'tanpaKelasCount',
             'mahasiswaKampusCount',
             'pesertaUmumCount'
@@ -104,6 +107,89 @@ class MahasiswaController extends Controller
 
         return redirect()->route('mhs.dashboard')
             ->with('success', "Anda sedang masuk sebagai {$mahasiswa->name} ({$mahasiswa->username}). Klik 'Kembali ke Admin' di bagian atas untuk kembali.");
+    }
+
+    /** Kirim ulang email konfirmasi aktivasi untuk satu pengguna dari halaman Admin. */
+    public function kirimAktivasi(Request $request, User $mahasiswa)
+    {
+        abort_if($mahasiswa->isAdmin(), 404);
+
+        if (! $mahasiswa->email) {
+            return back()->with('error', "Pengguna {$mahasiswa->name} belum memiliki alamat email.");
+        }
+
+        if ($mahasiswa->email_verified_at) {
+            return back()->with('warning', "Email {$mahasiswa->email} sudah terkonfirmasi sebelumnya.");
+        }
+
+        if (empty($mahasiswa->activation_token)) {
+            $mahasiswa->activation_token = Str::random(64);
+            $mahasiswa->save();
+        }
+
+        try {
+            Mail::to($mahasiswa->email)->send(new KonfirmasiAktivasiAkun($mahasiswa->load('kategoriLatihan')));
+            ActivityLog::catat($request, 'Kirim Email Aktivasi (' . $mahasiswa->username . ')', $request->user());
+
+            return back()->with('success', "Email konfirmasi aktivasi berhasil dikirim ke {$mahasiswa->email}.");
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim ulang email aktivasi oleh admin', [
+                'user_id' => $mahasiswa->id,
+                'email' => $mahasiswa->email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', "Gagal mengirim email ke {$mahasiswa->email}. Periksa pengaturan SMTP server. Detail: {$e->getMessage()}");
+        }
+    }
+
+    /** Kirim ulang email konfirmasi aktivasi massal ke semua pengguna yang belum verifikasi email. */
+    public function kirimAktivasiMassal(Request $request)
+    {
+        $targets = User::mahasiswa()
+            ->with('kategoriLatihan')
+            ->whereNotNull('email')
+            ->whereNull('email_verified_at')
+            ->when($request->kelas === 'none', fn ($q) => $q->whereNull('kelas_id'))
+            ->when($request->filled('kelas') && $request->kelas !== 'none', fn ($q) => $q->where('kelas_id', $request->kelas))
+            ->get();
+
+        if ($targets->isEmpty()) {
+            return back()->with('warning', 'Tidak ada pengguna yang menunggu konfirmasi email.');
+        }
+
+        $terkirim = 0;
+        $gagal = 0;
+
+        foreach ($targets as $u) {
+            if (empty($u->activation_token)) {
+                $u->activation_token = Str::random(64);
+                $u->save();
+            }
+
+            try {
+                Mail::to($u->email)->send(new KonfirmasiAktivasiAkun($u));
+                $terkirim++;
+            } catch (\Throwable $e) {
+                $gagal++;
+                Log::error('Gagal kirim massal email aktivasi oleh admin', [
+                    'user_id' => $u->id,
+                    'email' => $u->email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        ActivityLog::catat($request, "Kirim Massal Email Aktivasi ({$terkirim} terkirim, {$gagal} gagal)", $request->user());
+
+        if ($gagal === 0) {
+            return back()->with('success', "Berhasil mengirim ulang email konfirmasi aktivasi ke {$terkirim} pengguna.");
+        }
+
+        return back()->with(
+            $terkirim > 0 ? 'warning' : 'error',
+            "Kirim email aktivasi selesai: {$terkirim} terkirim, {$gagal} gagal. Periksa pengaturan SMTP server bila ada yang gagal."
+        );
     }
 
     public function resetPassword(Request $request, User $mahasiswa)
