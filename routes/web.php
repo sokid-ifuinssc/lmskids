@@ -45,6 +45,7 @@ Route::middleware('auth')->group(function () {
 
         // Mahasiswa
         Route::patch('mahasiswa/{mahasiswa}/aktivasi', [Admin\MahasiswaController::class, 'aktivasi'])->name('mahasiswa.aktivasi');
+        Route::post('mahasiswa/aktivasi-massal', [Admin\MahasiswaController::class, 'bulkAktivasi'])->name('mahasiswa.aktivasi-massal');
         Route::post('mahasiswa/{mahasiswa}/kirim-aktivasi', [Admin\MahasiswaController::class, 'kirimAktivasi'])->name('mahasiswa.kirim-aktivasi');
         Route::post('mahasiswa/kirim-aktivasi-massal', [Admin\MahasiswaController::class, 'kirimAktivasiMassal'])->name('mahasiswa.kirim-aktivasi-massal');
         Route::post('mahasiswa/{mahasiswa}/reset-password', [Admin\MahasiswaController::class, 'resetPassword'])->name('mahasiswa.reset-password');

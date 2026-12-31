@@ -71,7 +71,6 @@
                     <option value="">Semua status</option>
                     <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Menunggu Validasi ({{ $pendingCount }})</option>
                     <option value="aktif" {{ request('status') === 'aktif' ? 'selected' : '' }}>Aktif</option>
-                    <option value="unverified" {{ request('status') === 'unverified' ? 'selected' : '' }}>Belum Verifikasi Email</option>
                 </select>
 
                 <button type="submit" class="btn btn-outline btn-sm" style="min-height: 38px;">
@@ -96,6 +95,9 @@
                     Menampilkan <strong style="color: #0f172a;">{{ $mahasiswa->total() }}</strong> pengguna
                 </span>
                 @if($mahasiswa->total() > 0)
+                    <button type="button" id="btnAktifkanMhsTerpilih" class="btn btn-green btn-sm" style="display: none;" onclick="bukaModalAktivasiMassal()">
+                        <i class="ri-shield-check-line"></i> Aktifkan (<span id="mhsActivateCount">0</span>) Terpilih
+                    </button>
                     <button type="button" id="btnHapusMhsTerpilih" class="btn btn-danger btn-sm" style="display: none;" onclick="confirmBulkDeleteMhs()">
                         <i class="ri-delete-bin-line"></i> Hapus (<span id="mhsSelectedCount">0</span>) Terpilih
                     </button>
@@ -106,17 +108,6 @@
             </div>
 
             <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-                @if(($unverifiedEmailCount ?? 0) > 0)
-                    <form action="{{ route('admin.mahasiswa.kirim-aktivasi-massal') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Kirim ulang email konfirmasi aktivasi ke semua {{ $unverifiedEmailCount }} pengguna yang belum verifikasi email?')">
-                        @csrf
-                        @if(request('kelas'))
-                            <input type="hidden" name="kelas" value="{{ request('kelas') }}">
-                        @endif
-                        <button type="submit" class="btn btn-outline btn-sm" style="color: #b91c1c; border-color: #fca5a5; background: #fef2f2;" title="Kirim ulang email konfirmasi aktivasi ke pengguna yang belum verifikasi">
-                            <i class="ri-mail-send-line"></i> Kirim Aktivasi ({{ $unverifiedEmailCount }})
-                        </button>
-                    </form>
-                @endif
                 <button type="button" class="btn btn-outline btn-sm" style="color: #0369a1; border-color: #bae6fd; background: #f0f9ff;" onclick="document.getElementById('modalLoginSebagai').showModal()" title="Pilih pengguna dan masuk sebagai pengguna tersebut">
                     <i class="ri-user-shared-line"></i> Login Sebagai
                 </button>
@@ -154,21 +145,11 @@
             </div>
         @endif
 
-        @if(in_array(config('mail.default'), ['log', 'array'], true))
-            <div style="background: #fef2f2; border-bottom: 1px solid #fecaca; padding: 0.7rem 1.25rem; display: flex; align-items: center; gap: 0.55rem; font-size: 0.84rem; color: #991b1b;">
-                <i class="ri-mail-settings-line" style="font-size: 1.15rem; color: #dc2626; flex-shrink: 0;"></i>
-                <div>
-                    <strong>Pengiriman email belum aktif (mode: <code>{{ config('mail.default') }}</code>).</strong>
-                    Email aktivasi &amp; reset password saat ini hanya ditulis ke <code>storage/logs/laravel.log</code> dan tidak masuk ke kotak masuk peserta. Atur <code>MAIL_MAILER=smtp</code> di file <code>.env</code> server lalu jalankan <code>php artisan config:clear</code>.
-                </div>
-            </div>
-        @endif
-
         @if($pendingCount > 0)
             <div style="background: #fffbeb; border-bottom: 1px solid #fde68a; padding: 0.7rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                 <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: #92400e;">
                     <i class="ri-user-received-2-line" style="font-size: 1.1rem; color: #d97706;"></i>
-                    <span>Ada <strong>{{ $pendingCount }}</strong> pengguna baru yang menunggu validasi aktivasi akun &amp; alokasi kelas.</span>
+                    <span>Ada <strong>{{ $pendingCount }}</strong> akun menunggu validasi Admin. Centang beberapa akun lalu klik <strong>Aktifkan Terpilih</strong> untuk mengaktifkan sekaligus.</span>
                 </div>
                 <a href="{{ route('admin.mahasiswa.index', ['status' => 'pending']) }}" class="btn btn-sm" style="background: #f59e0b; color: #fff;">
                     <i class="ri-shield-check-line"></i> Lihat Menunggu Validasi
@@ -282,21 +263,7 @@
                                     @if($m->is_active)
                                         <span class="badge badge-green"><span class="dot"></span> Aktif</span>
                                     @else
-                                        <span class="badge badge-amber"><i class="ri-time-line"></i> Menunggu</span>
-                                    @endif
-
-                                    @if($m->email)
-                                        @if($m->email_verified_at)
-                                            <span class="text-xs" style="color: #15803d;"><i class="ri-mail-check-line"></i> Email OK</span>
-                                        @else
-                                            <span class="text-xs" style="color: #b91c1c;"><i class="ri-mail-close-line"></i> Belum Verifikasi</span>
-                                            <button type="button"
-                                                    onclick="kirimUlangAktivasi('{{ route('admin.mahasiswa.kirim-aktivasi', $m) }}', @js($m->email))"
-                                                    style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 6px; padding: 0.12rem 0.45rem; font-size: 0.7rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;"
-                                                    title="Kirim ulang link konfirmasi aktivasi ke {{ $m->email }}">
-                                                <i class="ri-mail-send-line"></i> Kirim Ulang
-                                            </button>
-                                        @endif
+                                        <span class="badge badge-amber"><i class="ri-time-line"></i> Menunggu Validasi</span>
                                     @endif
                                 </div>
                             </td>
@@ -511,6 +478,57 @@
         </div>
     </dialog>
 
+    <!-- Modal Validasi & Aktivasi Banyak Akun Sekaligus -->
+    <dialog class="modal" id="modalAktivasiMassal">
+        <div class="modal-header">
+            <h3><i class="ri-shield-check-line" style="color: #15803d;"></i> Verifikasi &amp; Aktifkan Banyak Akun</h3>
+            <button type="button" class="btn-icon" onclick="this.closest('dialog').close()">&times;</button>
+        </div>
+        <form id="formAktivasiMassal" action="{{ route('admin.mahasiswa.aktivasi-massal') }}" method="POST">
+            @csrf
+            <div id="hiddenAktivasiMassalIds"></div>
+            <div class="modal-body">
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.8rem 1rem; margin-bottom: 1rem; font-size: 0.86rem; color: #14532d;">
+                    <strong id="aktMassalCount">0</strong> akun terpilih akan langsung <strong>diverifikasi &amp; diaktifkan</strong> tanpa perlu konfirmasi email.
+                </div>
+
+                <div class="form-group">
+                    <label for="aktMassalKelas" class="form-label">Alokasikan ke Kelas / Kelompok (Opsional)</label>
+                    <input type="text" name="kelas" id="aktMassalKelas" class="form-control" list="listKelasOptions" placeholder="Kosongkan agar kelas masing-masing tidak berubah...">
+                    <div class="form-hint">Isi jika ingin sekaligus memasukkan semua akun terpilih ke satu kelas yang sama.</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="aktMassalJenis" class="form-label">Ubah Jenis Pengguna (Opsional)</label>
+                    <select name="jenis_peserta" id="aktMassalJenis" class="form-select">
+                        <option value="">-- Biarkan seperti semula --</option>
+                        <option value="mahasiswa">Mahasiswa Kampus</option>
+                        <option value="umum">Peserta Latihan / Lainnya</option>
+                    </select>
+                </div>
+
+                <div class="form-group mb-0">
+                    <label class="check" style="margin-bottom: 0.45rem;">
+                        <input type="checkbox" name="update_kategori" value="1" id="aktMassalUpdateKat" onchange="document.getElementById('aktMassalKatWrap').style.display = this.checked ? 'flex' : 'none'">
+                        <span style="font-size: 0.84rem; font-weight: 600;">Sekalian atur program latihan untuk semua akun terpilih</span>
+                    </label>
+                    <div id="aktMassalKatWrap" style="display: none; flex-wrap: wrap; gap: 0.45rem;">
+                        @foreach($kategoriLatihanList as $kl)
+                            <label class="check" style="padding: 0.35rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 0.82rem;">
+                                <input type="checkbox" name="kategori_ids[]" value="{{ $kl->id }}">
+                                <span>{{ $kl->nama }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Batal</button>
+                <button type="submit" class="btn btn-green"><i class="ri-check-double-line"></i> Aktifkan Sekarang</button>
+            </div>
+        </form>
+    </dialog>
+
     <!-- Modal Validasi Aktivasi & Alokasi Kelas -->
     <dialog class="modal" id="modalAktivasiMhs">
         <div class="modal-header">
@@ -555,18 +573,7 @@
                     </div>
                 </div>
 
-                <div class="form-group" id="aktForceVerifyWrap" style="display: none;">
-                    <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 0.65rem 0.85rem; margin-bottom: 0.55rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                        <span class="text-xs" style="color: #991b1b;">Peserta belum menerima atau belum mengklik email aktivasi?</span>
-                        <button type="button" id="btnAktKirimUlang" class="btn btn-sm btn-outline" style="color: #b91c1c; border-color: #fca5a5; background: #fff; min-height: 30px;">
-                            <i class="ri-mail-send-line"></i> Kirim Ulang Email
-                        </button>
-                    </div>
-                    <label class="check">
-                        <input type="checkbox" name="force_verify_email" value="1" id="aktForceVerify">
-                        <span style="font-size: 0.84rem;">Tandai email sudah terkonfirmasi secara manual oleh Admin</span>
-                    </label>
-                </div>
+                <div class="form-group" id="aktForceVerifyWrap" style="display: none;"></div>
 
                 <div class="form-group mb-0">
                     <label class="form-label">Status Akun</label>
@@ -753,30 +760,33 @@
             });
 
             const badge = document.getElementById('aktEmailBadge');
-            const verifyWrap = document.getElementById('aktForceVerifyWrap');
-            const verifyCb = document.getElementById('aktForceVerify');
-            const btnResend = document.getElementById('btnAktKirimUlang');
-            verifyCb.checked = false;
-            if (btnResend) {
-                btnResend.onclick = () => kirimUlangAktivasi(resendUrl, email);
-            }
-
-            if (email && email !== '-') {
-                if (emailVerified) {
-                    badge.innerHTML = '<span class="badge badge-green" style="margin-left: 0.35rem;">Terkonfirmasi</span>';
-                    verifyWrap.style.display = 'none';
-                } else {
-                    badge.innerHTML = '<span class="badge badge-red" style="margin-left: 0.35rem;">Belum Konfirmasi</span>';
-                    verifyWrap.style.display = 'block';
-                }
-            } else {
+            if (badge) {
                 badge.innerHTML = '';
-                verifyWrap.style.display = 'none';
             }
 
             document.getElementById('aktStatusAktif').checked = true;
 
             document.getElementById('modalAktivasiMhs').showModal();
+        }
+
+        function bukaModalAktivasiMassal() {
+            const checked = Array.from(document.querySelectorAll('.check-item-mhs:checked'));
+            if (checked.length === 0) return;
+            const box = document.getElementById('hiddenAktivasiMassalIds');
+            box.innerHTML = '';
+            checked.forEach(cb => {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'ids[]';
+                inp.value = cb.value;
+                box.appendChild(inp);
+            });
+            document.getElementById('aktMassalCount').textContent = checked.length;
+            document.getElementById('aktMassalKelas').value = '';
+            document.getElementById('aktMassalJenis').value = '';
+            document.getElementById('aktMassalUpdateKat').checked = false;
+            document.getElementById('aktMassalKatWrap').style.display = 'none';
+            document.getElementById('modalAktivasiMassal').showModal();
         }
 
         function displayFilename(input, targetId) {
@@ -796,16 +806,22 @@
             const total = document.querySelectorAll('.check-item-mhs');
             const master = document.getElementById('checkAllMhs');
             const btn = document.getElementById('btnHapusMhsTerpilih');
+            const btnAkt = document.getElementById('btnAktifkanMhsTerpilih');
             const countSpan = document.getElementById('mhsSelectedCount');
+            const aktCountSpan = document.getElementById('mhsActivateCount');
 
             if (master && total.length > 0) {
                 master.checked = checked.length === total.length;
             }
 
             if (countSpan) countSpan.textContent = checked.length;
+            if (aktCountSpan) aktCountSpan.textContent = checked.length;
 
             if (btn) {
                 btn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
+            }
+            if (btnAkt) {
+                btnAkt.style.display = checked.length > 0 ? 'inline-flex' : 'none';
             }
         }
 

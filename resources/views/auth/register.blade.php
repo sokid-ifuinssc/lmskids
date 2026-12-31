@@ -94,7 +94,7 @@
                        style="padding-left: 2.4rem;">
                 <i class="ri-mail-line" style="position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;"></i>
             </div>
-            <div class="form-hint">Link konfirmasi aktivasi akun akan dikirim ke email ini.</div>
+            <div class="form-hint">Digunakan untuk informasi akun &amp; lupa password. Akun langsung menunggu validasi Admin tanpa perlu verifikasi email.</div>
             @error('email')
                 <div class="invalid">{{ $message }}</div>
             @enderror

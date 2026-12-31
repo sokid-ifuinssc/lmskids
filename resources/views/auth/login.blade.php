@@ -22,16 +22,6 @@
         </div>
     @endif
 
-    @if(session('unverified_email'))
-        <form action="{{ route('email.resend') }}" method="POST" style="margin-bottom: 1.15rem; text-align: center;">
-            @csrf
-            <input type="hidden" name="email" value="{{ session('unverified_email') }}">
-            <button type="submit" class="btn btn-outline btn-sm btn-block">
-                <i class="ri-mail-send-line"></i> Kirim Ulang Email Konfirmasi ({{ session('unverified_email') }})
-            </button>
-        </form>
-    @endif
-
     @if(session('error'))
         <div class="alert alert-error" style="margin-bottom: 1.25rem;">
             <i class="ri-error-warning-fill"></i>

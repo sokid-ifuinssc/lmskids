@@ -40,17 +40,16 @@ class RegistrasiAktivasiTest extends TestCase
         $this->assertSame('umum', $user->jenis_peserta);
         $this->assertNull($user->kelas_id);
         $this->assertFalse($user->is_active);
-        $this->assertNull($user->email_verified_at);
-        $this->assertNotEmpty($user->activation_token);
+        $this->assertNotNull($user->email_verified_at);
+        $this->assertNull($user->activation_token);
         $this->assertTrue(Hash::check('081234567890', $user->password));
         $this->assertTrue($user->kategoriLatihan()->where('kategori_latihan.id', $cpns->id)->exists());
 
-        Mail::assertSent(KonfirmasiAktivasiAkun::class, function (KonfirmasiAktivasiAkun $mail) use ($user) {
-            return $mail->hasTo('siti@example.com') && $mail->user->id === $user->id;
-        });
+        // Tidak lagi mengirim email konfirmasi aktivasi saat registrasi
+        Mail::assertNothingSent();
     }
 
-    public function test_registered_user_cannot_login_before_email_confirmation_and_admin_validation(): void
+    public function test_registered_user_cannot_login_before_admin_validation(): void
     {
         Mail::fake();
         $cpns = KategoriLatihan::where('slug', 'cpns')->firstOrFail();
@@ -65,33 +64,23 @@ class RegistrasiAktivasiTest extends TestCase
 
         $user = User::where('nik', '3201012345670002')->firstOrFail();
 
-        // 1. Login sebelum konfirmasi email -> ditolak
-        $login1 = $this->post('/login', [
+        // Login sebelum validasi admin -> ditolak dengan pesan menunggu validasi Admin
+        $login = $this->post('/login', [
             'username' => '3201012345670002',
             'password' => '081298765432',
         ]);
-        $login1->assertRedirect();
-        $login1->assertSessionHas('unverified_email', 'budi@example.com');
+        $login->assertRedirect();
+        $login->assertSessionHas('warning');
+        $login->assertSessionMissing('unverified_email');
         $this->assertGuest();
 
-        // 2. Klik link konfirmasi email
-        $verify = $this->get(route('email.verify', ['token' => $user->activation_token]));
-        $verify->assertRedirect(route('login'));
-        $verify->assertSessionHas('success');
-
-        $user->refresh();
-        $this->assertNotNull($user->email_verified_at);
-        $this->assertNull($user->activation_token);
-        $this->assertFalse($user->is_active);
-
-        // 3. Login setelah konfirmasi email, tetapi SEBELUM validasi admin -> ditolak
-        $login2 = $this->post('/login', [
+        // Setelah admin validasi aktif (walau email_verified_at null), langsung bisa login
+        $user->update(['email_verified_at' => null, 'is_active' => true]);
+        $this->post('/login', [
             'username' => '3201012345670002',
             'password' => '081298765432',
-        ]);
-        $login2->assertRedirect();
-        $login2->assertSessionHas('warning');
-        $this->assertGuest();
+        ])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_admin_validates_activates_and_allocates_class_then_user_can_login(): void
@@ -278,11 +267,35 @@ class RegistrasiAktivasiTest extends TestCase
             'password' => '123456',
         ]);
 
-        // Halaman admin menampilkan tombol kirim ulang & kirim massal
+        // Halaman admin menampilkan tombol Aktifkan Terpilih (bulk activate)
         $this->actingAs($admin)->get(route('admin.mahasiswa.index'))
             ->assertOk()
-            ->assertSee('Kirim Aktivasi (2)')
-            ->assertSee('Kirim Ulang');
+            ->assertSee('Aktifkan (', false)
+            ->assertSee('Terpilih');
+
+        // Bulk verifikasi & aktifkan banyak akun sekaligus dengan alokasi kelas opsional
+        $this->actingAs($admin)->post(route('admin.mahasiswa.aktivasi-massal'), [
+            'ids' => [$unverified1->id, $unverified2->id],
+            'kelas' => 'CAT-BATCH-1',
+        ])->assertSessionHas('success');
+
+        $unverified1->refresh();
+        $unverified2->refresh();
+        $this->assertTrue($unverified1->is_active);
+        $this->assertTrue($unverified2->is_active);
+        $this->assertNotNull($unverified1->email_verified_at);
+        $this->assertNotNull($unverified2->email_verified_at);
+        $this->assertSame('CAT-BATCH-1', $unverified1->kelas?->nama);
+        $this->assertSame('CAT-BATCH-1', $unverified2->kelas?->nama);
+
+        // Non-admin tidak boleh mengakses aktivasi massal
+        $this->actingAs($verified)->post(route('admin.mahasiswa.aktivasi-massal'), [
+            'ids' => [$noEmail->id],
+        ])->assertRedirect(route('mhs.dashboard'));
+
+        // Reset kembali agar pengujian kirim manual admin di bawah tetap akurat
+        $unverified1->update(['is_active' => false, 'email_verified_at' => null, 'activation_token' => null]);
+        $unverified2->update(['is_active' => false, 'email_verified_at' => null, 'activation_token' => 'token-sudah-ada']);
 
         // Saat mode mail masih log/array, admin diberi peringatan bahwa email belum dikirim ke internet
         config(['mail.default' => 'log']);

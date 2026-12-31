@@ -406,8 +406,14 @@ class MahasiswaController extends Controller
         if (! empty($data['jenis_peserta'])) {
             $mahasiswa->jenis_peserta = $data['jenis_peserta'];
         }
-        if ($mahasiswa->is_active && ! $mahasiswa->activated_at) {
-            $mahasiswa->activated_at = now();
+        if ($mahasiswa->is_active) {
+            if (! $mahasiswa->activated_at) {
+                $mahasiswa->activated_at = now();
+            }
+            if ($mahasiswa->email && ! $mahasiswa->email_verified_at) {
+                $mahasiswa->email_verified_at = now();
+                $mahasiswa->activation_token = null;
+            }
         }
         if ($request->boolean('force_verify_email') && ! $mahasiswa->email_verified_at) {
             $mahasiswa->email_verified_at = now();
@@ -432,6 +438,69 @@ class MahasiswaController extends Controller
             : "Akun {$mahasiswa->name} dinonaktifkan.";
 
         return back()->with('success', $msg);
+    }
+
+    /** Verifikasi & aktifkan banyak akun terpilih sekaligus (dengan alokasi kelas opsional). */
+    public function bulkAktivasi(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer',
+            'kelas' => 'nullable|string|max:50',
+            'jenis_peserta' => 'nullable|in:mahasiswa,umum',
+            'kategori_ids' => 'nullable|array',
+            'kategori_ids.*' => 'exists:kategori_latihan,id',
+        ], [
+            'ids.required' => 'Pilih minimal satu akun untuk diaktifkan.',
+        ], ['kelas' => 'Kelas']);
+
+        $targets = User::mahasiswa()->whereIn('id', $data['ids'])->get();
+        if ($targets->isEmpty()) {
+            return back()->with('error', 'Tidak ada akun valid yang dipilih.');
+        }
+
+        $kelasId = null;
+        if (! empty(trim((string) ($data['kelas'] ?? '')))) {
+            $kelasId = Kelas::findOrCreateByName($data['kelas'])->id;
+        }
+        $now = now();
+        $syncKategori = $request->boolean('update_kategori');
+        $kategoriIds = $data['kategori_ids'] ?? [];
+        $baruAktif = 0;
+
+        DB::transaction(function () use ($targets, $kelasId, $data, $now, $syncKategori, $kategoriIds, &$baruAktif) {
+            foreach ($targets as $u) {
+                $wasActive = (bool) $u->is_active;
+                $u->is_active = true;
+                if (! $u->activated_at) {
+                    $u->activated_at = $now;
+                }
+                if ($u->email && ! $u->email_verified_at) {
+                    $u->email_verified_at = $now;
+                }
+                $u->activation_token = null;
+                if ($kelasId !== null) {
+                    $u->kelas_id = $kelasId;
+                }
+                if (! empty($data['jenis_peserta'])) {
+                    $u->jenis_peserta = $data['jenis_peserta'];
+                }
+                $u->save();
+
+                if ($syncKategori) {
+                    $u->kategoriLatihan()->sync($kategoriIds);
+                }
+
+                if (! $wasActive) {
+                    $baruAktif++;
+                }
+            }
+        });
+
+        $total = $targets->count();
+        ActivityLog::catat($request, "Aktivasi Massal ({$total} akun, {$baruAktif} baru aktif)", $request->user());
+
+        return back()->with('success', "{$total} akun berhasil diverifikasi & diaktifkan sekaligus.");
     }
 
     public function destroy(User $mahasiswa)

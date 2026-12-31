@@ -39,26 +39,13 @@ class AuthController extends Controller
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $user = Auth::user();
 
-            if (! $user->isAdmin()) {
-                if (! $user->isEmailVerified()) {
-                    $email = $user->email;
-                    Auth::logout();
-                    $request->session()->invalidate();
-                    $request->session()->regenerateToken();
+            if (! $user->isAdmin() && ! $user->is_active) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
 
-                    return back()->withInput($request->only('username'))
-                        ->with('warning', 'Email Anda belum dikonfirmasi. Silakan cek kotak masuk/spam email Anda dan klik link konfirmasi aktivasi.')
-                        ->with('unverified_email', $email);
-                }
-
-                if (! $user->is_active) {
-                    Auth::logout();
-                    $request->session()->invalidate();
-                    $request->session()->regenerateToken();
-
-                    return back()->withInput($request->only('username'))
-                        ->with('warning', 'Akun Anda sedang menunggu validasi aktivasi dari Admin. Silakan hubungi Admin.');
-                }
+                return back()->withInput($request->only('username'))
+                    ->with('warning', 'Akun Anda sedang menunggu validasi aktivasi dari Admin. Silakan hubungi Admin.');
             }
 
             $request->session()->regenerate();
@@ -124,37 +111,19 @@ class AuthController extends Controller
             'role' => 'mahasiswa',
             'jenis_peserta' => 'umum',
             'kelas_id' => null,
-            'email_verified_at' => null,
+            'email_verified_at' => now(),
             'is_active' => false,
-            'activation_token' => Str::random(64),
+            'activation_token' => null,
         ]);
 
         $user->kategoriLatihan()->sync($data['kategori_ids']);
         $user->load('kategoriLatihan');
         ActivityLog::catat($request, 'Registrasi Peserta Latihan', $user);
 
-        $mailSent = true;
-        try {
-            Mail::to($user->email)->send(new KonfirmasiAktivasiAkun($user));
-        } catch (\Throwable $e) {
-            $mailSent = false;
-            Log::error('Gagal mengirim email konfirmasi aktivasi akun', [
-                'user_id' => $user->id,
-                'email' => $user->email,
-                'error' => $e->getMessage(),
-            ]);
-        }
-
-        if ($mailSent) {
-            return redirect()->route('login')->with(
-                'success',
-                "Pendaftaran berhasil! Link konfirmasi aktivasi telah dikirim ke {$user->email}. Silakan konfirmasi email Anda, lalu tunggu validasi akun & alokasi kelas oleh Admin. Login memakai NIK sebagai username dan Nomor HP sebagai password."
-            );
-        }
-
-        return redirect()->route('login')
-            ->with('warning', 'Pendaftaran berhasil tersimpan, tetapi pengiriman email konfirmasi gagal. Silakan coba kirim ulang atau hubungi Admin untuk validasi akun.')
-            ->with('unverified_email', $user->email);
+        return redirect()->route('login')->with(
+            'success',
+            'Pendaftaran berhasil! Akun Anda sedang menunggu validasi aktivasi dari Admin. Setelah diaktifkan, silakan login memakai NIK sebagai username dan Nomor HP sebagai password.'
+        );
     }
 
     public function verifyEmail(Request $request, string $token)
