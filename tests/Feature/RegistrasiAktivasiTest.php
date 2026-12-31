@@ -284,7 +284,14 @@ class RegistrasiAktivasiTest extends TestCase
             ->assertSee('Kirim Aktivasi (2)')
             ->assertSee('Kirim Ulang');
 
-        // Kirim ulang satu pengguna (otomatis membuat activation_token baru bila kosong)
+        // Saat mode mail masih log/array, admin diberi peringatan bahwa email belum dikirim ke internet
+        config(['mail.default' => 'log']);
+        $this->actingAs($admin)->post(route('admin.mahasiswa.kirim-aktivasi', $unverified1))
+            ->assertSessionHas('warning');
+
+        // Saat mode SMTP aktif, tampil pesan sukses
+        config(['mail.default' => 'smtp']);
+        Mail::fake();
         $this->actingAs($admin)->post(route('admin.mahasiswa.kirim-aktivasi', $unverified1))
             ->assertSessionHas('success');
 

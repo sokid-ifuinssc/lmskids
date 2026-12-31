@@ -154,6 +154,16 @@
             </div>
         @endif
 
+        @if(in_array(config('mail.default'), ['log', 'array'], true))
+            <div style="background: #fef2f2; border-bottom: 1px solid #fecaca; padding: 0.7rem 1.25rem; display: flex; align-items: center; gap: 0.55rem; font-size: 0.84rem; color: #991b1b;">
+                <i class="ri-mail-settings-line" style="font-size: 1.15rem; color: #dc2626; flex-shrink: 0;"></i>
+                <div>
+                    <strong>Pengiriman email belum aktif (mode: <code>{{ config('mail.default') }}</code>).</strong>
+                    Email aktivasi &amp; reset password saat ini hanya ditulis ke <code>storage/logs/laravel.log</code> dan tidak masuk ke kotak masuk peserta. Atur <code>MAIL_MAILER=smtp</code> di file <code>.env</code> server lalu jalankan <code>php artisan config:clear</code>.
+                </div>
+            </div>
+        @endif
+
         @if($pendingCount > 0)
             <div style="background: #fffbeb; border-bottom: 1px solid #fde68a; padding: 0.7rem 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                 <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: #92400e;">

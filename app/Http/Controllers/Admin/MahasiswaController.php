@@ -128,10 +128,18 @@ class MahasiswaController extends Controller
         }
 
         try {
+            $mailer = (string) config('mail.default');
             Mail::to($mahasiswa->email)->send(new KonfirmasiAktivasiAkun($mahasiswa->load('kategoriLatihan')));
-            ActivityLog::catat($request, 'Kirim Email Aktivasi (' . $mahasiswa->username . ')', $request->user());
+            ActivityLog::catat($request, 'Kirim Email Aktivasi (' . $mahasiswa->username . ', mailer: ' . $mailer . ')', $request->user());
 
-            return back()->with('success', "Email konfirmasi aktivasi berhasil dikirim ke {$mahasiswa->email}.");
+            if (in_array($mailer, ['log', 'array'], true)) {
+                return back()->with(
+                    'warning',
+                    "Perhatian: Sistem masih memakai mode email \"{$mailer}\", sehingga email ke {$mahasiswa->email} belum dikirim ke internet (hanya dicatat ke storage/logs/laravel.log). Atur MAIL_MAILER=smtp di .env server lalu jalankan php artisan config:clear."
+                );
+            }
+
+            return back()->with('success', "Email konfirmasi aktivasi dikirim ke {$mahasiswa->email} melalui mailer \"{$mailer}\". Jika tidak ada di Kotak Masuk, minta peserta cek folder Spam/Promosi.");
         } catch (\Throwable $e) {
             Log::error('Gagal mengirim ulang email aktivasi oleh admin', [
                 'user_id' => $mahasiswa->id,
@@ -180,7 +188,15 @@ class MahasiswaController extends Controller
             }
         }
 
-        ActivityLog::catat($request, "Kirim Massal Email Aktivasi ({$terkirim} terkirim, {$gagal} gagal)", $request->user());
+        $mailer = (string) config('mail.default');
+        ActivityLog::catat($request, "Kirim Massal Email Aktivasi ({$terkirim} terkirim, {$gagal} gagal, mailer: {$mailer})", $request->user());
+
+        if ($gagal === 0 && in_array($mailer, ['log', 'array'], true)) {
+            return back()->with(
+                'warning',
+                "Perhatian: Sistem masih memakai mode email \"{$mailer}\", sehingga {$terkirim} email belum dikirim ke internet (hanya dicatat ke storage/logs/laravel.log). Atur MAIL_MAILER=smtp di .env server lalu jalankan php artisan config:clear."
+            );
+        }
 
         if ($gagal === 0) {
             return back()->with('success', "Berhasil mengirim ulang email konfirmasi aktivasi ke {$terkirim} pengguna.");
